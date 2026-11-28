@@ -7,6 +7,7 @@
        run injected script. Scoped to exactly what the app needs:
          media         → the Quran audio hosts. *.mp3quran.net is a wildcard
                          because its files are spread over server7..server16.
+                         download.quranicaudio.com serves محمود علي البنا.
          connect       → the prayer-time & geolocation APIs
          worker        → 'self' for the service worker (sw.js) AND blob: for the
                          background-clock Web Worker (scheduler.js). BOTH are
@@ -16,7 +17,7 @@
          style inline  → the handful of inline style attributes in this file
        No 'unsafe-inline'/'unsafe-eval' for scripts: the app has no inline
        scripts or event handlers, so script injection is fully blocked. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; frame-src 'none'; connect-src 'self' https://api.aladhan.com https://api.bigdatacloud.net https://ipapi.co https://ipwho.is; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' https://www.el-hosary.com https://el-hosary.com https://radio.garden https://*.radiojar.com https://*.mp3quran.net; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; manifest-src 'self'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; frame-src 'none'; connect-src 'self' https://api.aladhan.com https://api.bigdatacloud.net https://ipapi.co https://ipwho.is; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' https://www.el-hosary.com https://el-hosary.com https://radio.garden https://*.radiojar.com https://*.mp3quran.net https://download.quranicaudio.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; manifest-src 'self'; form-action 'none'" />
   <!-- Audio now streams from third-party hosts; don't hand them the page URL. -->
   <meta name="referrer" content="no-referrer" />
   <title>Athan Web — Prayer Times & Automatic Athan</title>

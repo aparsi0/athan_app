@@ -241,7 +241,10 @@ const App = {
     // anyway logs a scary failure and leaves the watchdog nudging forever.
     if (!AudioManager.unlocked) return;
 
-    const wanted = cfg.reciter_id || RECITERS[0].id;
+    // A saved id can outlive its reciter (الحصري ورش was removed 2026-11-28);
+    // fall back to the first one rather than playing whatever is selected.
+    const wanted = RECITERS.some((r) => r.id === cfg.reciter_id)
+      ? cfg.reciter_id : RECITERS[0].id;
     const sameReciter = Reciters.active().id === wanted;
     // Already playing exactly what we were about to start — leave it be rather
     // than restarting the surah from its beginning.
@@ -592,7 +595,7 @@ const App = {
     const mqSel = document.getElementById('mq_reciter');
     mqSel.innerHTML = RECITERS.map((r) =>
       `<option value="${r.id}">${r.sheikh} — ${r.mushaf}</option>`).join('');
-    mqSel.value = mq.reciter_id || RECITERS[0].id;
+    mqSel.value = RECITERS.some((r) => r.id === mq.reciter_id) ? mq.reciter_id : RECITERS[0].id;
     document.getElementById('woduaaLead').value = Config.get('special_audio_settings.pre_prayer_woduaa.lead_minutes', 15);
 
     // Location

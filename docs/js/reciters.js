@@ -1,7 +1,8 @@
 /**
  * Quran tab - several complete mushafs behind one reciter selector.
  *
- * Every recitation is a direct MP3 from mp3quran.net, three-digit zero-padded
+ * Every recitation is a direct MP3 (mp3quran.net, or quranicaudio.com for
+ * محمود علي البنا), three-digit zero-padded
  * (001.mp3 ... 114.mp3) - the same URL shape المصحف المعلم already uses, so this
  * reuses makeAudioPlayer() from audio-players.js rather than adding an engine.
  *
@@ -13,7 +14,12 @@
  * recorded a complete one; only these 31 surahs survive, as live حفلات from the
  * 1930s-40s. His "end of mushaf" is سورة العاديات, not سورة الناس.
  *
- * All four sources were verified loading on 2026-09-02 under the live CSP.
+ * The four original sources were verified loading on 2026-09-02 under the live
+ * CSP. On 2026-11-28 the reciter list changed: المنشاوي 1967 and الحصري المجود
+ * added, البنا moved to quranicaudio.com; all 114 files of each new source were
+ * checked to load. المنشاوي 1967's 001.mp3 carries a wrong length in its header
+ * (claims 29:38, the audio is 50 s); playback ends correctly, only the shown
+ * duration is off.
  * Adding a reciter is one entry below plus its host in the media-src CSP.
  */
 

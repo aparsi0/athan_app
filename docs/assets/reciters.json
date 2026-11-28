@@ -187,10 +187,16 @@
       }
     },
     {
-      "id": "husr-warsh",
-      "sheikh": "محمود خليل الحصري",
-      "mushaf": "ورش عن نافع - مرتل",
-      "server": "https://server13.mp3quran.net/husr/Rewayat-Warsh-A-n-Nafi/"
+      "id": "minsh-1967",
+      "sheikh": "محمد صديق المنشاوي",
+      "mushaf": "حفص عن عاصم - تسجيل عام 1387 هـ - 1967م",
+      "server": "https://cdn.mp3quran.net/audio/muhammad-minshawi/r4/"
+    },
+    {
+      "id": "bna",
+      "sheikh": "محمود علي البنا",
+      "mushaf": "حفص عن عاصم - مرتل",
+      "server": "https://download.quranicaudio.com/quran/mahmood_ali_albana/"
     },
     {
       "id": "mustafa",
@@ -199,10 +205,10 @@
       "server": "https://server8.mp3quran.net/mustafa/"
     },
     {
-      "id": "bna",
-      "sheikh": "محمود علي البنا",
-      "mushaf": "حفص عن عاصم - مرتل",
-      "server": "https://server8.mp3quran.net/bna/"
+      "id": "husr-mjwd",
+      "sheikh": "محمود خليل الحصري",
+      "mushaf": "حفص عن عاصم - المصحف المجود",
+      "server": "https://server13.mp3quran.net/husr/Almusshaf-Al-Mojawwad/"
     }
   ]
 }
