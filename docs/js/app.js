@@ -114,6 +114,8 @@ const App = {
     this._pendingReload = false;
     this._loadingTimes = new Promise((r) => { resolveInFlight = r; });
     try {
+      // the sky needs only the place, so it is right even if the fetch below fails
+      if (Scene.setPlace && this.location) Scene.setPlace(this.location.latitude, this.location.longitude);
       this.logStatus('Fetching today\'s prayer times…');
       const data = await PrayerTimesAPI.fetch(this.location.latitude, this.location.longitude, method);
       Scheduler.build(data);

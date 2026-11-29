@@ -22,8 +22,9 @@ Prayer times are calculated from each visitor's own location (latitude & longitu
 - Settings panel (per-visitor, saved in the browser)
 - Browser notifications
 - Live Cairo Quran radio (إذاعة القرآن الكريم, 98.2) and المصحف المعلم on their own tabs
-- A 20-frame painted sky that cross-fades through your real solar day, anchored to your
-  own prayer times rather than clock hours
+- A living sky computed for your place and minute, always facing the Qibla: the real sun, moon,
+  planets and stars, with the Kaaba, the Prophet's Mosque and Al-Aqsa at their true bearings.
+  The Sky tab lets you look around, zoom, and switch on an astrolabe grid and constellations
 - Installable as an app (PWA), with the app shell cached for offline use
 
 ## Browser limitations to know

@@ -58,6 +58,7 @@
     <div class="brand-stem"></div>
     <nav class="tabs" id="tabs">
       <button data-tab="athan" class="active">Athan</button>
+      <button data-tab="sky">Sky</button>
       <button data-tab="schedule">Schedule</button>
       <button data-tab="quran">Quran</button>
       <button data-tab="moalem" lang="ar">المصحف المعلم</button>
@@ -88,6 +89,13 @@
       <div class="card">
         <h3>Today's Prayers</h3>
         <ul id="prayerList" class="prayer-list"></ul>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-sky">
+      <div class="sky-bar">
+        <p class="sky-hint">Drag to look around. Pinch or scroll to zoom. Tap a holy site to open it in Google Maps.</p>
+        <div id="skyControls" class="sky-controls"></div>
       </div>
     </section>
 
@@ -342,7 +350,7 @@ cd ~/Desktop/athan_app &amp;&amp; ./setup.sh</code>
   <script src="js/location.js"></script>
   <script src="js/prayer-times.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/scene.js"></script>
+  <script src="js/sky.js"></script>
   <!-- reciters.js first: it defines SURAH_NAMES, which audio-players.js reads
        at load time for المصحف المعلم. It only calls makeAudioPlayer() from
        Reciters.init(), which runs later, so the order is safe. -->
