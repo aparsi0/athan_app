@@ -75,36 +75,46 @@ if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compi
   for(const n of['uRes','uT','uSun','uMoon','uPhase','uSid','uAxis','uCloud','uPl','uPlC','uSt','uLook','uZoom'])U[n]=gl.getUniformLocation(pr,n)}}
 if(!ok)$id('rPhase').textContent='This browser cannot render the sample (WebGL is off)';
 /* Sharpness: the sky canvas always holds at least one canvas pixel per screen pixel. Where the graphics chip is slow, the
-   shader is painted into a hidden texture a band of rows at a time and shown only once the picture is whole, so the page
-   stays smooth. While the view is moving, a quicker and softer frame stands in, and the sharp one follows when it rests. */
-let prB=null,UB={},fbo=null,ftex=null,fbW=0,fbH=0,npp=0,nppSeen=0,passY=-1,nBand=1,shownFull=false,lastMove=0,curKey='',curM=-1e9;const BUD=7,FAST=22,px1=new Uint8Array(4);
+   shader is painted into a hidden texture a band of rows at a time, so the page stays smooth. Each finished picture is
+   then dissolved into the next one over the time the next one takes to paint, so clouds and water keep moving evenly
+   instead of jumping from picture to picture. While the view is moving, a quicker and softer frame stands in.
+   The number of bands looks after itself from how evenly the page is refreshing, never by reading pixels back (that was
+   measured to stall this page for 20 ms a time): a page that stutters gets more, thinner bands; one that runs at full
+   rate gets fewer, down to one band, which is a whole picture every frame. A count that stuttered is not tried again. */
+let prB=null,UB={},fbs=[],txs=[],fbW=0,fbH=0,iW=0,iC=1,iP=2,have=0,fadeT0=0,fadeDur=0,shownF=-1,passT0=0,passBands=0,passY=-1,nB=12,nFloor=1,gapE=17,lastRaf=0,shownFull=false,lastMove=0,lastBand=0,curKey='',curM=-1e9;
 if(ok){const sh=(t,x)=>{const o=gl.createShader(t);gl.shaderSource(o,x);gl.compileShader(o);return o},b=gl.createProgram();
  gl.attachShader(b,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
- gl.attachShader(b,sh(gl.FRAGMENT_SHADER,'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform sampler2D t;uniform vec2 k;uniform vec2 mx;void main(){gl_FragColor=texture2D(t,min(gl_FragCoord.xy*k,mx));}'));
+ gl.attachShader(b,sh(gl.FRAGMENT_SHADER,'#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform sampler2D t;uniform sampler2D t2;uniform float f;uniform vec2 k;uniform vec2 mx;void main(){vec2 u=min(gl_FragCoord.xy*k,mx);gl_FragColor=mix(texture2D(t2,u),texture2D(t,u),f);}'));
  gl.bindAttribLocation(b,gl.getAttribLocation(PR,'p'),'p');gl.linkProgram(b);
- if(gl.getProgramParameter(b,gl.LINK_STATUS)){prB=b;UB={t:gl.getUniformLocation(b,'t'),k:gl.getUniformLocation(b,'k'),mx:gl.getUniformLocation(b,'mx')};ftex=gl.createTexture();fbo=gl.createFramebuffer()}}
-function fbFit(){const W=glc.width,H=glc.height;if(W===fbW&&H===fbH)return true;gl.bindTexture(gl.TEXTURE_2D,ftex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
- gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ftex,0);
- if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.bindFramebuffer(gl.FRAMEBUFFER,null);prB=null;return false}
- fbW=W;fbH=H;passY=-1;shownFull=false;curKey='';return true}
-function fbShow(w,h){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,fbW,fbH);gl.useProgram(prB);const f=w===fbW?gl.NEAREST:gl.LINEAR;
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,f);gl.uniform1i(UB.t,0);gl.uniform2f(UB.k,w/fbW/fbW,h/fbH/fbH);gl.uniform2f(UB.mx,(w-.5)/fbW,(h-.5)/fbH);
- gl.drawArrays(gl.TRIANGLES,0,3);gl.useProgram(PR);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)}
-function fbBand(y,rows,w,h,timed){gl.viewport(0,0,w,h);if(rows<h){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,y,w,rows)}else gl.disable(gl.SCISSOR_TEST);const t0=performance.now();gl.drawArrays(gl.TRIANGLES,0,3);
- /* the cost of a pixel is measured now and then, never assumed; the first reading includes the shader warming up and is dropped */
- if(timed){gl.readPixels(0,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px1);const e=(performance.now()-t0)/(w*rows);if(nppSeen++>0)npp=npp?npp+(e-npp)*(e>npp?.5:.3):e}}
+ if(gl.getProgramParameter(b,gl.LINK_STATUS)){prB=b;for(const n of['t','t2','f','k','mx'])UB[n]=gl.getUniformLocation(b,n);for(let i=0;i<3;i++){txs.push(gl.createTexture());fbs.push(gl.createFramebuffer())}}}
+function fbFit(){const W=glc.width,H=glc.height;if(W===fbW&&H===fbH)return true;gl.activeTexture(gl.TEXTURE0);
+ for(let i=0;i<3;i++){gl.bindTexture(gl.TEXTURE_2D,txs[i]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbs[i]);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,txs[i],0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.bindFramebuffer(gl.FRAMEBUFFER,null);prB=null;return false}}
+ fbW=W;fbH=H;passY=-1;shownFull=false;have=0;curKey='';return true}
+/* show picture c, dissolved from picture p by the fraction f (1 = c alone); w,h is the part of c that was painted */
+function fbShow(c,p,f,w,h){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,fbW,fbH);gl.useProgram(prB);const q=w===fbW?gl.NEAREST:gl.LINEAR;
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,txs[p]);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,txs[c]);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,q);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,q);gl.uniform1i(UB.t,0);gl.uniform1i(UB.t2,1);gl.uniform1f(UB.f,f);gl.uniform2f(UB.k,w/fbW/fbW,h/fbH/fbH);gl.uniform2f(UB.mx,(w-.5)/fbW,(h-.5)/fbH);
+ gl.drawArrays(gl.TRIANGLES,0,3);gl.useProgram(PR);shownF=f}
+function fbBand(y,rows,w,h){gl.bindFramebuffer(gl.FRAMEBUFFER,fbs[iW]);gl.viewport(0,0,w,h);if(rows<h){gl.enable(gl.SCISSOR_TEST);gl.scissor(0,y,w,rows)}else gl.disable(gl.SCISSOR_TEST);gl.drawArrays(gl.TRIANGLES,0,3)}
+/* the picture just painted becomes the one on show; with fade, the one it replaces is kept to dissolve from */
+function fbTurn(fade){iP=fade&&have?iC:iW;iC=iW;iW=[0,1,2].find(i=>i!==iC&&i!==iP);have=1}
 function shade(m,sync,setU){const W=glc.width,H=glc.height,now=performance.now();
  if(!prB||!fbFit()){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);setU();gl.uniform2f(U.uRes,W,H);gl.drawArrays(gl.TRIANGLES,0,3);return}
  const key=[yaw,pitch,zoom,cloud,place.lat,place.lon,F[2]].join(),dm=Math.abs(m-curM),moved=key!==curKey||Math.min(dm,1440-dm)>.5;
- if(sync){setU();gl.uniform2f(U.uRes,W,H);fbBand(0,H,W,H,false);fbShow(W,H);passY=-1;shownFull=true;curKey=key;curM=m;return}
- if(moved){curKey=key;curM=m;lastMove=now;passY=-1;const s=npp?Math.max(.4,Math.min(1,Math.sqrt(FAST/(npp*W*H)))):.5,w=s>.97?W:Math.round(W*s),h=s>.97?H:Math.round(H*s);
-  setU();gl.uniform2f(U.uRes,w,h);fbBand(0,h,w,h,nBand%8===0);nBand++;fbShow(w,h);shownFull=w===W;return}
+ if(sync){setU();gl.uniform2f(U.uRes,W,H);fbBand(0,H,W,H);have=0;fbTurn(false);fbShow(iC,iC,1,W,H);passY=-1;shownFull=true;fadeDur=0;curKey=key;curM=m;return}
+ if(moved){curKey=key;curM=m;lastMove=now;passY=-1;fadeDur=0;have=0;const s=Math.max(.4,Math.min(1,Math.sqrt(3.5/nB))),w=s>.97?W:Math.round(W*s),h=s>.97?H:Math.round(H*s);
+  setU();gl.uniform2f(U.uRes,w,h);fbBand(0,h,w,h);if(w===W){fbTurn(false);fbShow(iC,iC,1,W,H);shownFull=true}else{fbShow(iW,iW,1,w,h);shownFull=false}return}
  if(!shownFull&&now-lastMove<180)return;
- if(passY<0){setU();gl.uniform2f(U.uRes,W,H);passY=0;curM=m}
- const rows=Math.min(H-passY,Math.max(Math.ceil(H/48),npp?Math.floor(BUD/(npp*W)):H>>3));
- fbBand(passY,rows,W,H,nBand%(rows<H?6:30)===0);nBand++;passY+=rows;if(passY>=H){fbShow(W,H);shownFull=true;passY=-1}}
-
+ if(passY<0){if(gapE>45){nB=Math.min(48,Math.ceil(nB*1.5));nFloor=Math.max(nFloor,nB)}else if(gapE<(nB>6?19:17.4)&&nB>nFloor)nB--;setU();gl.uniform2f(U.uRes,W,H);passY=0;passBands=0;passT0=now;curM=m}
+ fbStep(now)}
+/* called on every screen refresh: note how evenly the page is running, paint the next band, move the dissolve along */
+function fbStep(now){const W=fbW,H=fbH,g=now-lastRaf;lastRaf=now;if(g>0&&g<250)gapE+=(g-gapE)*.1;
+ if(passY>=0&&now-lastBand>=30){lastBand=now;const rows=Math.min(H-passY,Math.ceil(H/nB));fbBand(passY,rows,W,H);passBands++;passY+=rows;
+  if(passY>=H){const fade=passBands>1&&have&&shownFull;fbTurn(fade);fadeDur=fade?Math.max(80,Math.min(3000,now-passT0)):0;fadeT0=now;shownFull=true;passY=-1;shownF=-1}}
+ if(shownFull&&have){const f=fadeDur?Math.min(1,(now-fadeT0)/fadeDur):1;if(f!==shownF)fbShow(iC,iP,f,W,H)}}
 function fitStage(){const r=glc.getBoundingClientRect();if(!r.width||!r.height)return;const dpr=devicePixelRatio||1,w=Math.min(1700,Math.round(r.width*Math.min(1.5,dpr))),wo=Math.min(3000,Math.round(r.width*Math.min(2,dpr)));
  glc.width=w;glc.height=Math.round(w*r.height/r.width);ov.width=wo;ov.height=Math.round(wo*r.height/r.width);if(!zoomSet)zoom=Z0()}
 function skyline(c,gx,gy,u,glow){
@@ -2528,7 +2538,7 @@ for(const ev2 of['pointerup','pointercancel'])ov.addEventListener(ev2,e=>{pts.de
 PLACES.forEach((p,i)=>$id('p'+i).addEventListener('click',()=>{place=p;press('p',5,i);all()}));
 tIn.addEventListener('input',()=>{live=false;mins=+tIn.value;playing=false;pb.textContent='▶ Play the day'});
 pb.addEventListener('click',()=>{live=false;playing=!playing;pb.textContent=playing?'❚❚ Pause':'▶ Play the day';last=performance.now()});
-let lastDraw=0;function loop(now){requestAnimationFrame(loop);natural=!document.body.classList.contains('sky-mode');if(document.hidden||now-lastDraw<(document.body.classList.contains('sky-mode')?31:66))return;lastDraw=now;if(live){const d=new Date();mins=d.getHours()*60+d.getMinutes()+d.getSeconds()/60}else if(playing)mins=(mins+(now-last)/1000*24)%1440;last=now;setUI(draw(mins,amb(now)))}
+let lastDraw=0;function loop(now){requestAnimationFrame(loop);natural=!document.body.classList.contains('sky-mode');if(document.hidden)return;if(now-lastDraw<(document.body.classList.contains('sky-mode')?31:66)){if(ok&&prB&&(passY>=0||shownFull))fbStep(now);return}lastDraw=now;if(live){const d=new Date();mins=d.getHours()*60+d.getMinutes()+d.getSeconds()/60}else if(playing)mins=(mins+(now-last)/1000*24)%1440;last=now;setUI(draw(mins,amb(now)))}
 const ro=new ResizeObserver(()=>fitStage());ro.observe($id('stage'));
 const today=()=>{const d=new Date();return{tz:-d.getTimezoneOffset()/60,y:d.getFullYear(),m:d.getMonth(),d:d.getDate()}};
 const mk=(lat,lon)=>{const p=Object.assign({lat,lon},today());p.q=bearing(p,KAABA[0],KAABA[1]);p.bm=bearing(p,24.4672,39.6111);p.ba=bearing(p,31.7761,35.2358);return p};
