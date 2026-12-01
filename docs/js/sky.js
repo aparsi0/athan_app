@@ -65,10 +65,10 @@ const vec=o=>{const a=(o.az-place.q)*D2R,h=o.alt*D2R;return[Math.sin(a)*Math.cos
 
 const glc=$id('gl'),ov=$id('ov'),octx=ov.getContext('2d');
 const gl=glc.getContext('webgl',{antialias:false,preserveDrawingBuffer:true});
-let U={},ok=false,PR=null;
+let U={},ok=false,PR=null,FSS='';
 if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
  const pr=PR=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
- gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS_SRC));gl.linkProgram(pr);
+ FSS=FS_SRC;gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FSS));gl.linkProgram(pr);
  ok=gl.getProgramParameter(pr,gl.LINK_STATUS);
  if(ok){gl.useProgram(pr);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const l=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
@@ -115,6 +115,22 @@ function fbStep(now){const W=fbW,H=fbH,g=now-lastRaf;lastRaf=now;if(g>0&&g<250)g
  if(passY>=0&&now-lastBand>=30){lastBand=now;const rows=Math.min(H-passY,Math.ceil(H/nB));fbBand(passY,rows,W,H);passBands++;passY+=rows;
   if(passY>=H){const fade=passBands>1&&have&&shownFull;fbTurn(fade);fadeDur=fade?Math.max(80,Math.min(3000,now-passT0)):0;fadeT0=now;shownFull=true;passY=-1;shownF=-1}}
  if(shownFull&&have){const f=fadeDur?Math.min(1,(now-fadeT0)/fadeDur):1;if(f!==shownF)fbShow(iC,iP,f,W,H)}}
+/* The mountain outline as the shader draws it. The graphics chip works out the ridge height for 2048 directions, once,
+   so that stars, planets' rings and shooting stars drawn over the picture can be kept behind the mountains.
+   hOf() below must stay the same as the height h in layer(), and the four calls the same as those in land(). */
+let ridgeT=null;
+function ridgeBuild(){ridgeT=new Float32Array(2048);if(!ok||!FSS)return;try{const N=2048,cut=FSS.indexOf('vec4 layer(');if(cut<0)return;
+  const src=FSS.slice(0,cut)+'float hOf(float a,float fr,float sd,float am,float vw,float fog){float v=mix(.12,1.,smoothstep(vw*.3,vw,abs(a-.08)))*(1.-.88*smoothstep(3.14-vw,3.1,abs(a)));float h=am*v*(ridge1(a*fr,sd)+.05*(1.-abs(2.*noise(vec2(a*fr*23.,sd+5.))-1.))+.022*(1.-abs(2.*noise(vec2(a*fr*61.,sd+9.))-1.)))-.004;float near=1.-smoothstep(.1,.4,fog);h+=near*.006*(abs(fract(a*fr*95.)-.5)+.6*abs(fract(a*fr*211.+.3)-.5))*smoothstep(.0,.05,h);return h;}\nvoid main(){float a=(gl_FragCoord.x/2048.*2.-1.)*3.14159265;float h=max(max(hOf(a,6.2,80.,.10,.22,.58),hOf(a,4.4,47.,.15,.34,.4)),max(hOf(a,3.1,21.,.21,.50,.2),hOf(a,2.3,3.,.30,.74,.05)));float v=clamp(h/.5,0.,1.)*255.;gl_FragColor=vec4(floor(v)/255.,fract(v),0.,1.);}';
+  const sh=(t,x)=>{const o=gl.createShader(t);gl.shaderSource(o,x);gl.compileShader(o);return o},pg=gl.createProgram();
+  gl.attachShader(pg,sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,src));gl.bindAttribLocation(pg,gl.getAttribLocation(PR,'p'),'p');gl.linkProgram(pg);
+  if(!gl.getProgramParameter(pg,gl.LINK_STATUS)){gl.useProgram(PR);return}
+  const tx=gl.createTexture(),fb=gl.createFramebuffer(),px=new Uint8Array(N*4);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,N,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tx,0);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE){gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,N,1);gl.useProgram(pg);gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,N,1,gl.RGBA,gl.UNSIGNED_BYTE,px);for(let i=0;i<N;i++)ridgeT[i]=(px[i*4]+px[i*4+1]/255)/255*.5}
+  gl.useProgram(PR);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteTexture(tx);gl.deleteProgram(pg)}catch(e){console.error('ridge table failed',e)}}
+/* is this point of the sky behind the mountains? */
+function hid(o){if(!ridgeT)ridgeBuild();const x=((((o.az-place.q)%360+540)%360-180)/360+.5)*2048-.5,i=Math.floor(x),f=x-i,h=ridgeT[((i%2048)+2048)%2048]*(1-f)+ridgeT[(((i+1)%2048)+2048)%2048]*f;return Math.tan(o.alt*D2R)<h-.003}
 function fitStage(){const r=glc.getBoundingClientRect();if(!r.width||!r.height)return;const dpr=devicePixelRatio||1,w=Math.min(1700,Math.round(r.width*Math.min(1.5,dpr))),wo=Math.min(3000,Math.round(r.width*Math.min(2,dpr)));
  glc.width=w;glc.height=Math.round(w*r.height/r.width);ov.width=wo;ov.height=Math.round(wo*r.height/r.width);if(!zoomSet)zoom=Z0()}
 function skyline(c,gx,gy,u,glow){
@@ -2269,7 +2285,7 @@ function astro(S){if(!lines||natural){if(F[4]&&!natural)astrolabe(octx,S);else a
   const L2=i*30*D2R,o2=altaz(Math.atan2(Math.cos(EPS)*Math.sin(L2),Math.cos(L2)),Math.asin(Math.sin(EPS)*Math.sin(L2)),S.dd,place),q2=o2.alt>3?proj(o2):null;
   if(q2){c.fillStyle='#c2472d';star8(c,q2[0],q2[1],.7*u,0);c.fill()}}
  {const sl=eq(S.dd).L,so=altaz(Math.atan2(Math.cos(EPS)*Math.sin(sl),Math.cos(sl)),Math.asin(Math.sin(EPS)*Math.sin(sl)),S.dd,place);
-  for(const[o,t]of[[so,'الشمس'],[S.moon,'القمر']]){if(o.alt<1)continue;const q=proj(o);if(q&&q[0]>5*u&&q[0]<W-5*u){c.strokeStyle='rgba(255,236,185,.9)';c.lineWidth=.14*u;c.beginPath();c.arc(q[0],q[1],3.1*H/100*Math.min(1,zoom/Z0())*Math.sqrt(Math.max(zoom,Z0())),0,7);c.stroke();label(c,t,q[0]+4.6*u*Math.sqrt(Math.max(zoom,Z0())),q[1]+5.2*u*Math.sqrt(Math.max(zoom,Z0())),2.6*u,'#fff1cf',true)}}}
+  for(const[o,t]of[[so,'الشمس'],[S.moon,'القمر']]){if(o.alt<1||hid(o))continue;const q=proj(o);if(q&&q[0]>5*u&&q[0]<W-5*u){c.strokeStyle='rgba(255,236,185,.9)';c.lineWidth=.14*u;c.beginPath();c.arc(q[0],q[1],3.1*H/100*Math.min(1,zoom/Z0())*Math.sqrt(Math.max(zoom,Z0())),0,7);c.stroke();label(c,t,q[0]+4.6*u*Math.sqrt(Math.max(zoom,Z0())),q[1]+5.2*u*Math.sqrt(Math.max(zoom,Z0())),2.6*u,'#fff1cf',true)}}}
  /* horizon: an instrument limb, two rules with alternating ticks */
  const hr=180,hzp=Array.from({length:hr+1},(_,i)=>({alt:0,az:vq-hr+i*2}));gild(c,hzp,.3*u*k,.95);gild(c,hzp.map(o=>({alt:-1.6,az:o.az})),.12*u*k,.8);
  for(let z=Math.ceil((vq-(hr>88?180:80))/5)*5;z<(hr>88?vq+180:vq+80.01);z+=5){const q=proj({alt:0,az:z}),q2=proj({alt:z%15?-.8:-1.6,az:z});if(q&&q2){c.strokeStyle='rgba(240,205,120,.9)';c.lineWidth=.12*u;c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(q2[0],q2[1]);c.stroke();if(z%15===0&&z%90!==0&&[place.q,place.bm,place.ba].every(b=>Math.abs(((z-b)%360+540)%360-180)>5/zoom)){const q3=proj({alt:-3.6,az:z});if(q3)label(c,AR(((z%360)+360)%360)+'°',q3[0],q3[1],1.8*u,'rgba(255,236,185,.85)')}}}
@@ -2283,10 +2299,10 @@ function astro(S){if(!lines||natural){if(F[4]&&!natural)astrolabe(octx,S);else a
   c.fillStyle=done?'#c2472d':'#f1cf7a';c.beginPath();c.arc(q[0],q[1],.45*u,0,7);c.fill();
   label(c,e.ar,q[0],below?q[1]+7.4*u:q[1]-2.8*u,3.2*u,'#fff1cf',true)}
  /* the planets, at their computed places */
- if(F[2]&&(S.sun.alt<3||F[1])){for(const pnt of planets(S.dd,place)){if(pnt.alt<2)continue;const q=proj(pnt);if(!q||q[0]<3*u||q[0]>W-3*u)continue;const r=.55*u*pnt.size;
+ if(F[2]&&(S.sun.alt<3||F[1])){for(const pnt of planets(S.dd,place)){if(pnt.alt<2||hid(pnt))continue;const q=proj(pnt);if(!q||q[0]<3*u||q[0]>W-3*u)continue;const r=.55*u*pnt.size;
       c.strokeStyle='rgba(241,207,122,.9)';c.lineWidth=.12*u;c.beginPath();c.arc(q[0],q[1],r*2.6*Math.min(1,zoom/Z0())/zkf(),0,7);c.stroke();label(c,pnt.ar,q[0],q[1]-r*3.4,2.4*u,'#fff1cf',true)}}
  /* named stars: flame pointers, as on a rete */
- if(F[3]&&(night>.25||F[1])){const a=F[1]?Math.max(.8,(night-.25)/.75):(night-.25)/.75;c.globalAlpha=a;for(const[name,raH,dec]of STARS){const o=altaz(raH*15*D2R,dec*D2R,S.dd,place);if(o.alt<5)continue;const q=proj(o);if(!q||q[0]<4*u||q[0]>W-4*u)continue;
+ if(F[3]&&(night>.25||F[1])){const a=F[1]?Math.max(.8,(night-.25)/.75):(night-.25)/.75;c.globalAlpha=a;for(const[name,raH,dec]of STARS){const o=altaz(raH*15*D2R,dec*D2R,S.dd,place);if(o.alt<5||hid(o))continue;const q=proj(o);if(!q||q[0]<4*u||q[0]>W-4*u)continue;
    c.save();c.translate(q[0],q[1]);c.rotate(.5);c.fillStyle='#e8be60';c.strokeStyle='rgba(46,28,6,.8)';c.lineWidth=.12*u;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(1.2*u,1*u,.4*u,2.2*u,1.3*u,3.6*u);c.bezierCurveTo(-.2*u,2.9*u,-1.1*u,1.7*u,0,0);c.fill();c.stroke();c.restore();
    label(c,name,q[0],q[1]-1.6*u,2.1*u,'#ffe9b5')}c.globalAlpha=1}
  /* page frame: not part of the sky, so it keeps its size */
@@ -2386,8 +2402,8 @@ function fxDraw(S){if(!fx||reduce||!F[5])return;const c=octx,W=ov.width,H=ov.hei
   let dz=((az0-rz+540)%360-180)*Math.cos(al0*D2R),dh=al0-ra;const dl=Math.hypot(dz,dh)||1;if(dl<6){dz=1;dh=-.4}const nl=Math.hypot(dz,dh);
   mets.push({az:az0,alt:al0,va:dz/nl*sp,vh:dh/nl*sp,t:0,life:.5+Math.random()*.8,len:6+Math.random()*9})}
  mets=mets.filter(m=>m.t<m.life);
- for(const m of mets){m.t+=dt;m.az+=m.va*dt/Math.max(.3,Math.cos(m.alt*D2R));m.alt+=m.vh*dt;if(m.alt<3||m.alt>89){m.t=m.life;continue}
-  const k=Math.sin(Math.PI*m.t/m.life),sp=Math.hypot(m.va,m.vh),hd=proj(m),tl=proj({az:m.az-m.va/sp*m.len*k/Math.max(.3,Math.cos(m.alt*D2R)),alt:m.alt-m.vh/sp*m.len*k});if(!hd||!tl)continue;
+ for(const m of mets){m.t+=dt;m.az+=m.va*dt/Math.max(.3,Math.cos(m.alt*D2R));m.alt+=m.vh*dt;if(m.alt<3||m.alt>89||hid(m)){m.t=m.life;continue}
+  const k=Math.sin(Math.PI*m.t/m.life),sp=Math.hypot(m.va,m.vh),hd=proj(m),to={az:m.az-m.va/sp*m.len*k/Math.max(.3,Math.cos(m.alt*D2R)),alt:m.alt-m.vh/sp*m.len*k},tl=proj(to);if(!hd||!tl||hid(to))continue;
   const g=c.createLinearGradient(hd[0],hd[1],tl[0],tl[1]);g.addColorStop(0,`rgba(255,250,232,${.95*k*night})`);g.addColorStop(1,'rgba(255,240,200,0)');c.strokeStyle=g;c.lineWidth=.24*u;c.beginPath();c.moveTo(hd[0],hd[1]);c.lineTo(tl[0],tl[1]);c.stroke();
   c.fillStyle=`rgba(255,255,246,${k*night})`;c.beginPath();c.arc(hd[0],hd[1],.3*u,0,7);c.fill()}
  if(day>.3&&now>nextB){nextB=now+30;const dir=Math.random()<.5?1:-1,n=5+Math.floor(Math.random()*4),sc=.6+Math.random()*.45,birds=[],vee=Math.random()<.6;
@@ -2425,7 +2441,7 @@ const CONS=[
  {ar:'الدلو',z:1,s:[[21.526,-5.57],[22.096,-.32],[22.361,-1.39],[22.48,-.02],[22.589,-.12],[22.911,-15.82],[22.877,-7.58],[20.795,-9.5]],l:[[7,0,1,2,3,4],[2,6,5]]},
  {ar:'الحوت',z:1,s:[[2.034,2.76],[1.525,15.35],[1.756,9.16],[1.049,7.89],[.811,7.59],[23.988,6.86],[23.666,5.63],[23.466,6.38],[23.286,3.28],[23.449,1.26],[23.701,1.78]],l:[[1,2,0,3,4,5,6,7,8,9,10,6]]}];
 function cons(S){if(!F[0])return;const real=clamp((-S.sun.alt-6)/8),night=F[1]?Math.max(real,.8):real,dayInk=real<.3;if(night<=0)return;const c=octx,W=ov.width,u=ov.height/100*zkf();uScaled=true;c.save();c.lineCap='round';
- for(const k of CONS){const P=k.s.map(t=>{const o=altaz(t[0]*15*D2R,t[1]*D2R,S.dd,place);return o.alt>1.5?proj(o):null});
+ for(const k of CONS){const P=k.s.map(t=>{const o=altaz(t[0]*15*D2R,t[1]*D2R,S.dd,place);return o.alt>1.5&&!hid(o)?proj(o):null});
   c.strokeStyle=dayInk?`rgba(255,255,255,${.7*night})`:`rgba(${k.z?'255,226,160':'190,214,255'},${.55*night})`;c.lineWidth=(dayInk?.18:.14)*u;
   for(const ln of k.l)for(let i=1;i<ln.length;i++){const a=P[ln[i-1]],b=P[ln[i]];if(!a||!b)continue;const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,g=Math.min(.9*u,d*.3);c.beginPath();c.moveTo(a[0]+dx/d*g,a[1]+dy/d*g);c.lineTo(b[0]-dx/d*g,b[1]-dy/d*g);c.stroke()}
   let n=0,sx=0,sy=0,top=1e9;P.forEach((q,i)=>{if(!q)return;n++;sx+=q[0];sy+=q[1];top=Math.min(top,q[1]);const r=(k.pole&&i===0?.7:.42)*u,g=c.createRadialGradient(q[0],q[1],0,q[0],q[1],r*3.2);
