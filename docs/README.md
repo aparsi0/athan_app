@@ -12,6 +12,8 @@ Prayer times are calculated from each visitor's own location (latitude & longitu
 - Daily prayer times from the Aladhan API. The calculation method is chosen automatically for the visitor's location (13 methods selectable by hand), with a Standard or Hanafi Asr
 - Help tab: a self-check that says whether a problem can be fixed on the visitor's side, and a problem report (GitHub issue or copy) that the visitor reads before sending
 - Share button with the link and today's times
+- Arabic interface (right-to-left) behind the ع / EN button; the choice is remembered per device
+- Five tabs: Athan, Sky, Quran (reciters, المصحف المعلم, radio), Schedule, More (Settings, Help, Activity, Install app)
 - Per-prayer athan audio with fallback to the default soundtrack
 - Woduaa reminder 15 minutes before each prayer
 - Duaa right after each athan finishes
@@ -31,7 +33,7 @@ Prayer times are calculated from each visitor's own location (latitude & longitu
 
 ## Browser limitations to know
 
-- **One tap needed**: browsers block autoplay, so each visitor taps "Enable Athan & Location" once per visit. Nothing plays before that tap, including the morning Quran.
+- **One tap needed**: browsers block autoplay, so each visitor taps "Enable athan sound" once per visit. The times and countdown show without it. Nothing plays before that tap, including the morning Quran.
 - **Tab must stay open** for audio to fire on time. Installing the PWA (browser menu → "Add to Home Screen" / "Install") gives it its own window.
 - **Settings are per-device.** Everything lives in your own browser's localStorage — there is no server and no account, so one visitor's changes never affect another's. No analytics or tracking of any kind.
 - **Third-party audio hosts see your IP** when you press play on a Quran tab (mp3quran.net, el-hosary.com, radiojar). Nothing is sent until you do: the players use `preload="none"` and the page sends no referrer. The hosts are named in Settings.

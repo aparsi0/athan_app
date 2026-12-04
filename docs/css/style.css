@@ -222,37 +222,10 @@ main {
   50% { transform: scale(1.5); opacity: 0.5; }
 }
 
-/* Sound gate */
-.sound-gate {
-  position: fixed; inset: 0;
-  background: rgba(6,15,25,0.92);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  /* The card must be able to scroll. It is ~640px tall, and on a fixed,
-     non-scrolling flex box `align-items: center` overflows it symmetrically
-     off BOTH edges with no way to reach either. The Enable button is the last
-     element in the card, so on a short viewport (a phone in landscape, a small
-     desktop window) it went off the bottom — and it is the only way past the
-     gate, so audio was never unlocked and the app could not be used at all.
-     `margin: auto` on the child keeps it centred when it does fit. */
-  display: flex; align-items: flex-start; justify-content: center;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  z-index: 100;
-  padding: 20px;
-}
-.sound-gate.hidden { display: none; }
-.sound-gate-card {
-  margin: auto;
-  text-align: center; max-width: 440px;
-  background: #12293f;
-  border: 1px solid rgba(255,255,255,0.2);
-  border-radius: 18px;
-  padding: 36px 28px;
-}
-.gate-icon { font-size: 52px; margin-bottom: 10px; }
-.sound-gate-card h2 { margin-bottom: 10px; }
-.sound-gate-card p { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 22px; }
+/* Enable-sound button inside the hero card (was a full-screen gate) */
+.sound-cta { margin: 4px 0 16px; }
+.sound-cta.hidden { display: none; }
+.sound-cta .hint { margin: 10px auto 0; max-width: 380px; }
 
 /* ============ QURAN player ============ */
 .player-bar {
@@ -489,11 +462,11 @@ body.sky-open #sceneReadout { display: none; }
 .help-finding {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
   padding: 11px 12px; margin-bottom: 8px; font-size: 13.5px; line-height: 1.5;
-  border: 1px solid var(--line); border-left: 3px solid rgba(255,255,255,0.3);
+  border: 1px solid var(--line); border-inline-start: 3px solid rgba(255,255,255,0.3);
   border-radius: 10px; background: rgba(255,255,255,0.05);
 }
-.help-finding.you { border-left-color: var(--gold); }
-.help-finding.bug { border-left-color: #ff9c8a; }
+.help-finding.you { border-inline-start-color: var(--gold); }
+.help-finding.bug { border-inline-start-color: #ff9c8a; }
 .help-finding span { flex: 1 1 240px; }
 .help-action { font-size: 13px; padding: 7px 12px; }
 .report-text {
@@ -507,5 +480,69 @@ body.sky-open #sceneReadout { display: none; }
   background: rgba(0,0,0,0.3); border-radius: 8px;
 }
 .help-actions { justify-content: flex-start; margin-top: 14px; }
-/* On the Sky tab the tab row sits at the very top; the ? shortcut would cover it. */
-body.sky-mode #helpBtn { display: none; }
+/* On the Sky tab the tab row sits at the very top; keep only 📍 beside it. */
+body.sky-mode #helpBtn, body.sky-mode #langBtn { display: none; }
+
+/* ============ v41: promise line, sub-tabs, install nudge, approximate label ============ */
+.site-promise {
+  font-size: 13.5px; color: var(--text); opacity: 0.9; margin: 0 auto 16px; max-width: 420px;
+  line-height: 1.5; text-shadow: 0 1px 10px rgba(0,0,0,0.6);
+}
+nav.subtabs {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  margin: 0 auto; padding: 0 14px 4px;
+}
+nav.subtabs[hidden] { display: none; }
+nav.subtabs button {
+  font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer;
+  background: none; border: none; border-bottom: 2px solid transparent;
+  padding: 7px 10px; min-height: 36px;
+}
+nav.subtabs button[lang="ar"] { font-size: 13.5px; }
+nav.subtabs button:hover { color: var(--text); }
+nav.subtabs button.active { color: var(--gold-soft); border-bottom-color: var(--gold); font-weight: 600; }
+
+.install-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 18px; }
+.install-nudge[hidden] { display: none; }
+.nudge-text { flex: 1 1 220px; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; line-height: 1.45; }
+.nudge-text span { color: var(--muted); }
+.nudge-actions { display: flex; gap: 8px; }
+.nudge-actions .btn { padding: 8px 14px; font-size: 13.5px; }
+
+.loc-approx {
+  font: inherit; font-size: 11.5px; color: var(--on-gold); background: var(--gold-soft);
+  border: none; border-radius: 999px; padding: 2px 9px; margin-inline-start: 6px; cursor: pointer;
+}
+.loc-approx[hidden] { display: none; }
+.prayer-row .p-tomorrow { font-size: 11px; font-weight: 500; color: var(--muted); margin-inline-end: 8px; }
+
+/* Save stays in view on the long Settings page. Buttons sit away from the
+   time pill, which is fixed at the bottom left. */
+.settings-actions {
+  position: sticky; bottom: 0; z-index: 3; justify-content: flex-end;
+  margin: 22px -22px -22px; padding: 12px 22px;
+  background: rgba(9,15,26,0.94); border-top: 1px solid var(--line);
+  border-radius: 0 0 18px 18px;
+}
+html[dir="rtl"] .settings-actions { justify-content: flex-start; }
+
+/* The time pill is fixed at the bottom left and used to cover the footer text. */
+footer { padding-bottom: 54px; }
+
+/* On a phone the fixed top-right buttons covered the tab row on the Sky tab. */
+@media (max-width: 600px) { body.sky-mode .header-actions { display: none; } }
+
+/* ============ Arabic interface ============ */
+/* Letter spacing breaks the joins between Arabic letters. */
+html[lang="ar"] * { letter-spacing: 0 !important; }
+html[lang="ar"] body { font-family: -apple-system, "Segoe UI", "Geeza Pro", "Noto Sans Arabic", Tahoma, Arial, sans-serif; }
+html[lang="ar"] .site-sub, html[lang="ar"] .card h3, html[lang="ar"] .next-label { font-size: 13.5px; }
+html[lang="ar"] nav.tabs button { font-size: 14px; }
+html[lang="ar"] .help-actions { justify-content: flex-start; }
+/* The fixed time pill would sit on top of the sticky Save bar. */
+body:has(#panel-settings.active) #sceneReadout { display: none; }
+.btn:disabled { opacity: 0.6; cursor: progress; }
+/* On a phone the fixed time pill sat on top of the Enable button and the
+   footer. The hero already shows the phase, so the pill stays for the Sky tab only. */
+@media (max-width: 600px) { body:not(.sky-mode) #sceneReadout { display: none; } }
+.brand-svg { width: 30px; height: 30px; display: block; }

@@ -81,7 +81,8 @@ const DEFAULT_CONFIG = {
     }
   },
   ui_settings: {
-    show_notifications: true
+    show_notifications: true,
+    language: 'auto'   // 'auto' follows the browser; 'en' or 'ar' once the visitor picks
   }
 };
 

@@ -33,7 +33,10 @@ const AudioManager = {
       // tabs ("video-only background media"), which made a muted probe fail.
       el.muted = false;
       el.volume = 0;
-      el.src = Config.get('audio_settings.audio_file');
+      // Any file unlocks the element. The short reminder (300 KB) is used
+      // rather than the 5 MB fallback athan, so the tap answers quickly.
+      el.src = Config.get('special_audio_settings.pre_prayer_woduaa.audio_file')
+        || Config.get('audio_settings.audio_file');
       await el.play();
       el.pause();
       el.currentTime = 0;

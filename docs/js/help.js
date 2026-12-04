@@ -22,20 +22,27 @@ const Help = {
   ],
 
   init() {
-    const box = document.getElementById('helpTopics');
-    if (!box) return;
-    for (const topic of this.TOPICS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn help-topic';
-      b.textContent = topic.label;
-      b.addEventListener('click', () => this.run(topic.id));
-      box.appendChild(b);
-    }
+    if (!document.getElementById('helpTopics')) return;
+    this.renderTopics();
     document.getElementById('reportIssue').addEventListener('click', () => this.openIssue());
     document.getElementById('reportCopy').addEventListener('click', () => this.copyReport());
     document.getElementById('reportText').addEventListener('input', () => this.refreshPreview());
     document.getElementById('reportDetails').addEventListener('toggle', () => this.refreshPreview());
+  },
+
+  /** (Re)draw the problem buttons; also called when the language changes. */
+  renderTopics() {
+    const box = document.getElementById('helpTopics');
+    box.textContent = '';
+    for (const topic of this.TOPICS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn help-topic';
+      b.textContent = tr(topic.label);
+      b.addEventListener('click', () => this.run(topic.id));
+      box.appendChild(b);
+    }
+    if (this._topic) this.run(this._topic);   // re-word an open result
   },
 
   // ---------- self-check ----------
@@ -44,7 +51,7 @@ const Help = {
   check(id) {
     const loc = (typeof App !== 'undefined' && App.location) || Config.get('location') || {};
     const out = [];
-    const tab = (name) => () => document.querySelector(`nav.tabs button[data-tab="${name}"]`)?.click();
+    const tab = (name) => () => App.showPanel(name);
 
     if (id === 'noathan') {
       if (!AudioManager.unlocked) {
@@ -59,9 +66,9 @@ const Help = {
               action: { label: 'Try again', run: () => App.loadPrayerTimes() } });
       }
       const enabled = Config.get('prayer_settings.enabled_prayers', {});
-      const off = PRAYER_NAMES.filter((p) => enabled[p] === false).map((p) => PRAYER_LABELS[p].en);
+      const off = PRAYER_NAMES.filter((p) => enabled[p] === false).map((p) => I18n.prayer(p));
       if (off.length) {
-        out.push({ kind: 'you', text: `The athan is switched off for: ${off.join(', ')}.`,
+        out.push({ kind: 'you', text: tr('The athan is switched off for: {x}.', { x: off.join(', ') }),
           action: { label: 'Open Settings', run: tab('settings') } });
       }
       if (Number(Config.get('audio_settings.athan_volume', 0.8)) < 0.1) {
@@ -70,14 +77,14 @@ const Help = {
       }
       const missed = App._lastMissed;
       if (missed) {
-        out.push({ kind: 'you', text: `The browser put this page to sleep, so ${missed.label} at ${App.fmtTime(missed.time)} was missed. Keep the window visible rather than minimized, or install the page as an app.`,
+        out.push({ kind: 'you', text: tr('The browser put this page to sleep, so {l} at {t} was missed. Keep the window visible rather than minimized, or install the page as an app.', { l: App.eventLabel(missed), t: App.fmtTime(missed.time) }),
           action: { label: 'Reliability tips', run: tab('schedule') } });
       }
       if (!out.length) {
         out.push({ kind: 'info', text: 'Sound is enabled, today\'s times are loaded and every prayer is switched on. Press the test button to confirm you can hear it.',
           action: { label: 'Test the athan', run: () => document.getElementById('testBtn').click() } });
       }
-      out.push({ kind: 'info', text: 'On a phone, the athan plays only while this page is open on the screen. iPhone and Android stop web pages when the screen locks. For an athan that is always on, use the desktop app (Install tab).' });
+      out.push({ kind: 'info', text: 'On a phone, the athan plays only while this page is open on the screen. iPhone and Android stop web pages when the screen locks. For an athan that is always on, use the desktop app (More, then Install app).' });
     }
 
     if (id === 'times' || id === 'city') {
@@ -88,25 +95,25 @@ const Help = {
           action: { label: 'Use my precise location', run: () => App.useMyLocation(false) } });
         const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         if (loc.timezone && deviceZone && loc.timezone !== deviceZone) {
-          out.push({ kind: 'you', text: `Your internet address is in the ${loc.timezone} time zone but this device is set to ${deviceZone}. The guessed place is probably not where you are.` });
+          out.push({ kind: 'you', text: tr('Your internet address is in the {a} time zone but this device is set to {b}. The guessed place is probably not where you are.', { a: loc.timezone, b: deviceZone }) });
         }
       } else if (loc.location_source === 'manual') {
-        out.push({ kind: 'info', text: `You entered the location by hand: ${Number(loc.latitude).toFixed(3)}, ${Number(loc.longitude).toFixed(3)}. Check those numbers, or switch automatic detection back on.`,
+        out.push({ kind: 'info', text: tr('You entered the location by hand: {lat}, {lon}. Check those numbers, or switch automatic detection back on.', { lat: Number(loc.latitude).toFixed(3), lon: Number(loc.longitude).toFixed(3) }),
           action: { label: 'Open Settings', run: tab('settings') } });
       } else if (id === 'city') {
-        out.push({ kind: 'info', text: `Your position was measured by this device: ${Number(loc.latitude).toFixed(3)}, ${Number(loc.longitude).toFixed(3)}. The city name is only a label; the times are calculated from those numbers, so they are right even if the label is off.` });
+        out.push({ kind: 'info', text: tr('Your position was measured by this device: {lat}, {lon}. The city name is only a label; the times are calculated from those numbers, so they are right even if the label is off.', { lat: Number(loc.latitude).toFixed(3), lon: Number(loc.longitude).toFixed(3) }) });
       }
     }
 
     if (id === 'times') {
       const method = Config.get('prayer_settings.calculation_method', 'auto');
       const using = method === 'auto'
-        ? (Scheduler.prayerData?.method_name || 'the authority for your location')
+        ? (Scheduler.prayerData?.method_name || tr('the authority for your location'))
         : (CALCULATION_METHODS[method] || `method ${method}`);
-      out.push({ kind: 'info', text: `Calculation method: ${using}${method === 'auto' ? ' (chosen automatically for your location)' : ''}. If your mosque follows another authority, choose it in Settings. This is the usual cause of a Fajr or Isha difference.`,
+      out.push({ kind: 'info', text: tr('Calculation method: {m}. If your mosque follows another authority, choose it in Settings. This is the usual cause of a Fajr or Isha difference.', { m: method === 'auto' ? tr('{m} (chosen automatically for your location)', { m: using }) : using }),
         action: { label: 'Open Settings', run: tab('settings') } });
       const hanafi = Number(Config.get('prayer_settings.asr_school', 0)) === 1;
-      out.push({ kind: 'info', text: `Asr is calculated the ${hanafi ? 'Hanafi' : 'standard (Shafi\'i, Maliki, Hanbali)'} way. The other choice moves Asr by 30 to 60 minutes.` });
+      out.push({ kind: 'info', text: tr(hanafi ? 'Asr is calculated the Hanafi way. The other choice moves Asr by 30 to 60 minutes.' : 'Asr is calculated the standard (Shafi\'i, Maliki, Hanbali) way. The other choice moves Asr by 30 to 60 minutes.') });
       out.push({ kind: 'info', text: 'A difference of one to three minutes from a printed timetable is normal: timetables round and add safety margins.' });
     }
 
@@ -131,23 +138,23 @@ const Help = {
 
     const verdict = document.createElement('div');
     verdict.className = 'help-verdict ' + (fixable ? 'you' : broken ? 'bug' : 'ok');
-    verdict.textContent = id === 'other' ? 'Please describe it in the report below.'
+    verdict.textContent = tr(id === 'other' ? 'Please describe it in the report below.'
       : fixable ? 'You can fix this on your side:'
       : broken ? 'This looks like a real problem. Please send a report below.'
-      : 'Nothing wrong was found on this device. If it still happens, please send a report below.';
+      : 'Nothing wrong was found on this device. If it still happens, please send a report below.');
     box.appendChild(verdict);
 
     for (const f of findings) {
       const row = document.createElement('div');
       row.className = 'help-finding ' + f.kind;
       const text = document.createElement('span');
-      text.textContent = f.text;
+      text.textContent = tr(f.text);
       row.appendChild(text);
       if (f.action) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn help-action';
-        b.textContent = f.action.label;
+        b.textContent = tr(f.action.label);
         b.addEventListener('click', f.action.run);
         row.appendChild(b);
       }
@@ -211,8 +218,8 @@ const Help = {
   async copyReport() {
     const btn = document.getElementById('reportCopy');
     const ok = await copyText(await this.buildReport());
-    btn.textContent = ok ? 'Copied' : 'Could not copy';
-    setTimeout(() => { btn.textContent = 'Copy the report'; }, 2000);
+    btn.textContent = ok ? tr('Copied') : tr('Could not copy');
+    setTimeout(() => { btn.textContent = tr('Copy the report'); }, 2000);
   }
 };
 

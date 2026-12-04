@@ -6,6 +6,8 @@ const App = {
 
   async init() {
     Config.load();
+    I18n.init();
+    I18n.onChange = () => this.onLanguageChange();
     Scene.init();
     this.bindUI();
     this.logStatus('Starting Athan Web…');
@@ -46,7 +48,7 @@ const App = {
       // the day's cache when there is one) and detect in the background,
       // instead of waiting up to 14 s on geolocation and the place name.
       this.location = saved;
-      document.getElementById('locationText').textContent = this.describeLocation();
+      this.renderLocation();
       if (saved.auto_detect) {
         this.resolveLocation().then((moved) => { if (moved) this.loadPrayerTimes(); });
       } else {
@@ -87,7 +89,7 @@ const App = {
       this.location = cfg;
       this.logStatus(`Using manual location: ${this.describeLocation()}`);
     }
-    document.getElementById('locationText').textContent = this.describeLocation();
+    this.renderLocation();
     return this.location.latitude !== before.latitude || this.location.longitude !== before.longitude;
   },
 
@@ -102,9 +104,30 @@ const App = {
     const named = await LocationService._reverseGeocode(precise.latitude, precise.longitude);
     this.location = { ...Config.get('location'), ...precise, ...named };
     Config.set('location', this.location);
-    document.getElementById('locationText').textContent = this.describeLocation();
+    this.renderLocation();
     this.logStatus(`📍 Location set to ${this.describeLocation()} — updating prayer times…`);
     await this.loadPrayerTimes();
+  },
+
+  /** City line in the hero, plus an "approximate" chip when the place was
+   *  only guessed from the internet address. */
+  renderLocation() {
+    document.getElementById('locationText').textContent = this.describeLocation();
+    const l = this.location || Config.get('location');
+    document.getElementById('locApprox').hidden = l.location_source !== 'ip_geolocation';
+  },
+
+  /** Re-draw everything whose text is built in script. */
+  onLanguageChange() {
+    document.getElementById('langBtn').textContent = I18n.lang === 'ar' ? 'EN' : 'ع';
+    this.updateTestButton();
+    document.getElementById('shareBtn').textContent = tr('↗ Share');
+    this.renderSchedule();
+    this.renderCountdown();
+    if (Scheduler.prayerData) this.renderHijriDate(Scheduler.prayerData);
+    this.renderNudgeText();
+    Help.renderTopics();
+    if (document.getElementById('panel-settings').classList.contains('active')) this.openSettings();
   },
 
   describeLocation() {
@@ -193,6 +216,7 @@ const App = {
         break;
       }
       this.renderCountdown();
+      this.renderSchedule();
     } catch (e) {
       console.warn('[app] tomorrow\'s times unavailable', e);
     }
@@ -375,12 +399,14 @@ const App = {
     const hijri = data.date?.hijri;
     const el = document.getElementById('hijriDate');
     if (hijri?.day) {
-      el.textContent = `${hijri.day} ${hijri.month?.en || ''} ${hijri.year} AH`;
+      el.textContent = I18n.lang === 'ar'
+        ? `${hijri.day} ${hijri.month?.ar || hijri.month?.en || ''} ${hijri.year} هـ`
+        : `${hijri.day} ${hijri.month?.en || ''} ${hijri.year} AH`;
     } else {
       el.textContent = '';
     }
     document.getElementById('gregorianDate').textContent =
-      new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   },
 
   renderSchedule() {
@@ -392,13 +418,17 @@ const App = {
 
     const rows = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
     const next = Scheduler.nextPrayer();
+    // After the day's last prayer the next one is tomorrow's: mark its row
+    // and show tomorrow's time there, instead of six dimmed rows.
+    const tmr = !next && this._tomorrowNext && this._tomorrowNext.time > now ? this._tomorrowNext : null;
 
     for (const name of rows) {
       if (!times[name]) continue;
       const [h, m] = times[name].split(':').map(Number);
       const at = new Date(); at.setHours(h, m, 0, 0);
       const isPrayer = name !== 'sunrise';
-      const isNext = next && next.prayer === name;
+      const isTomorrow = !!tmr && tmr.prayer === name;
+      const isNext = (next && next.prayer === name) || isTomorrow;
       const passed = at < now;
 
       const li = document.createElement('li');
@@ -412,7 +442,7 @@ const App = {
       li.innerHTML = `
         <span class="p-ar">${PRAYER_LABELS[name].ar}</span>
         <span class="p-en">${PRAYER_LABELS[name].en}</span>
-        <span class="p-time">${this.fmt12(times[name])}</span>`;
+        <span class="p-time">${isTomorrow ? `<span class="p-tomorrow">${tr('tomorrow')}</span>${this.fmtTime(tmr.time)}` : this.fmt12(times[name])}</span>`;
       list.appendChild(li);
     }
 
@@ -423,9 +453,19 @@ const App = {
       if (event.kind === 'athan') continue;
       const li = document.createElement('li');
       li.className = 'special-row' + (event.time < now ? ' passed' : '');
-      li.innerHTML = `<span>${event.label}</span><span class="p-time">${this.fmtTime(event.time)}</span>`;
+      li.innerHTML = `<span>${this.eventLabel(event)}</span><span class="p-time">${this.fmtTime(event.time)}</span>`;
       specials.appendChild(li);
     }
+  },
+
+  /** Schedule-list wording in the interface language. event.label itself
+   *  stays English: it also goes to the Activity log and notifications. */
+  eventLabel(event) {
+    if (event.kind === 'woduaa') {
+      const n = Config.get('special_audio_settings.pre_prayer_woduaa.lead_minutes', 15);
+      return tr('Woduaa reminder ({n} min before {p})', { n, p: I18n.prayer(event.prayer) });
+    }
+    return tr(event.label);
   },
 
   renderCountdown() {
@@ -438,11 +478,12 @@ const App = {
       tomorrow = true;
     }
     if (!next) {
-      nameEl.textContent = 'Fajr';
-      el.textContent = 'tomorrow, إن شاء الله';
+      nameEl.textContent = I18n.prayer('fajr');
+      el.textContent = tr('tomorrow, إن شاء الله');
       return;
     }
-    nameEl.textContent = `${PRAYER_LABELS[next.prayer].ar} · ${PRAYER_LABELS[next.prayer].en}`
+    nameEl.textContent = (I18n.lang === 'ar' ? PRAYER_LABELS[next.prayer].ar
+      : `${PRAYER_LABELS[next.prayer].ar} · ${PRAYER_LABELS[next.prayer].en}`)
       + (tomorrow ? ` · ${this.fmtTime(next.time)}` : '');
     const diff = Math.max(0, next.time - new Date());
     const h = Math.floor(diff / 3600000);
@@ -455,7 +496,7 @@ const App = {
     const bar = document.getElementById('nowPlaying');
     const text = document.getElementById('nowPlayingText');
     if (label) {
-      text.textContent = `Now playing: ${label}`;
+      text.textContent = tr('Now playing: {l}', { l: label });
       bar.classList.add('visible');
     } else {
       bar.classList.remove('visible');
@@ -471,7 +512,7 @@ const App = {
   },
 
   fmtTime(date) {
-    return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(I18n.locale(), { hour: '2-digit', minute: '2-digit' });
   },
 
   fmt12(hhmm) {
@@ -485,10 +526,14 @@ const App = {
   bindUI() {
     // Sound gate — required once per visit by browser autoplay policy.
     const gate = document.getElementById('soundGate');
-    document.getElementById('enableSoundBtn').addEventListener('click', async () => {
+    const enableBtn = document.getElementById('enableSoundBtn');
+    enableBtn.addEventListener('click', async () => {
+      enableBtn.disabled = true;   // the unlock waits on a download; show that the tap registered
       const ok = await AudioManager.unlock();
+      enableBtn.disabled = false;
       AudioManager.startKeepAlive();
-      gate.classList.add('hidden');
+      // Stay on screen if the unlock failed, so the visitor can tap again.
+      if (ok) gate.classList.add('hidden');
       this.logStatus(ok ? '🔊 Sound enabled — athan will play automatically.' : '⚠️ Sound could not be enabled.');
       // Nothing could autoplay before this tap, so if we are already inside
       // the morning window this is the first moment it can actually start.
@@ -504,13 +549,11 @@ const App = {
     });
 
     document.getElementById('locateBtn').addEventListener('click', () => this.useMyLocation(false));
-    // The ? button is a shortcut to the Help tab; clicking the tab itself
-    // keeps every tab listener (this one and the sky's) in step.
-    document.getElementById('helpBtn').addEventListener('click', () => {
-      const tab = document.querySelector('nav.tabs button[data-tab="help"]');
-      tab.click();
-      tab.scrollIntoView({ block: 'nearest', inline: 'center' });
-    });
+    document.getElementById('helpBtn').addEventListener('click', () => this.showPanel('help'));
+    document.getElementById('langBtn').addEventListener('click', () => I18n.set(I18n.lang === 'ar' ? 'en' : 'ar'));
+    document.getElementById('langBtn').textContent = I18n.lang === 'ar' ? 'EN' : 'ع';
+    document.getElementById('locApprox').addEventListener('click', () => this.useMyLocation(false));
+    this.initInstallNudge();
     document.getElementById('shareBtn').addEventListener('click', () => this.share());
     Help.init();
 
@@ -540,11 +583,15 @@ const App = {
     document.getElementById('tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab));
-      if (btn.dataset.tab === 'settings') this.openSettings();
-      if (btn.dataset.tab === 'help') Help.refreshPreview();
+      this._activate(btn.dataset.tab);
     });
+    // Second-row buttons of the Quran and More groups.
+    document.querySelectorAll('nav.subtabs').forEach((nav) => nav.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-sub]');
+      if (!btn) return;
+      this._sub[nav.dataset.group] = btn.dataset.sub;
+      this._activate(nav.dataset.group);
+    }));
 
     // Copy the install command. navigator.clipboard needs a secure context and
     // is absent in a few mobile browsers, so fall back to a hidden textarea
@@ -588,16 +635,98 @@ const App = {
     });
   },
 
+  // ---------- tabs ----------
+
+  /** Five tabs on the bar. Quran and More each hold several panels, picked
+   *  on a second row; the last one used in a group is remembered. */
+  GROUPS: { quran: ['quran', 'moalem', 'radio'], more: ['settings', 'help', 'activity', 'install'] },
+  _sub: {},
+
+  _activate(tab) {
+    const subs = this.GROUPS[tab];
+    const panel = subs ? (this._sub[tab] || subs[0]) : tab;
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('nav.subtabs').forEach((nav) => {
+      nav.hidden = nav.dataset.group !== tab;
+      nav.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sub === panel));
+    });
+    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + panel));
+    if (panel === 'settings') this.openSettings();
+    if (panel === 'help') Help.refreshPreview();
+  },
+
+  /** Open any panel by name from code. Goes through a real click on the bar
+   *  so the sky's own tab listener stays in step. */
+  showPanel(name) {
+    const group = Object.keys(this.GROUPS).find((g) => this.GROUPS[g].includes(name));
+    if (group) this._sub[group] = name;
+    document.querySelector(`#tabs button[data-tab="${group || name}"]`)?.click();
+  },
+
+  // ---------- install nudge ----------
+
+  /** From the second visit on, offer "Add to Home Screen" once. Chrome and
+   *  Edge hand us an install prompt; iPhone and iPad have none, so there the
+   *  card says where the button is. Other browsers show nothing. */
+  initInstallNudge() {
+    const card = document.getElementById('installNudge');
+    let visits = 1;
+    try {
+      if (localStorage.getItem('athan_web_install_dismissed')) return;
+      visits = Number(localStorage.getItem('athan_web_visits') || 0);
+      if (!sessionStorage.getItem('athan_web_counted')) {   // one count per visit, not per reload
+        visits += 1;
+        sessionStorage.setItem('athan_web_counted', '1');
+        localStorage.setItem('athan_web_visits', String(visits));
+      }
+    } catch { return; }
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (standalone) return;
+    const dismiss = () => {
+      card.hidden = true;
+      try { localStorage.setItem('athan_web_install_dismissed', '1'); } catch { /* no site data */ }
+    };
+    document.getElementById('installLater').addEventListener('click', dismiss);
+    document.getElementById('installNow').addEventListener('click', async () => {
+      if (!this._installEvent) return;
+      this._installEvent.prompt();
+      try { await this._installEvent.userChoice; } catch { /* ignored */ }
+      this._installEvent = null;
+      dismiss();
+    });
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();          // keep it for our own button
+      this._installEvent = e;
+      if (visits >= 2) { this.renderNudgeText(); card.hidden = false; }
+    });
+    window.addEventListener('appinstalled', dismiss);
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && visits >= 2) {
+      this._nudgeIos = true;
+      document.getElementById('installNow').hidden = true;
+      this.renderNudgeText();
+      card.hidden = false;
+    }
+  },
+
+  renderNudgeText() {
+    document.getElementById('nudgeTitle').textContent = tr('Keep Athan Web one tap away');
+    document.getElementById('nudgeBody').textContent = this._nudgeIos
+      ? tr('Tap the Share button in Safari, then “Add to Home Screen”.')
+      : tr('Add it to your home screen. It opens like an app, with its own icon.');
+  },
+
   /** Share the link with today's times. Uses the phone's share sheet where
    *  there is one, otherwise copies the text. */
   async share() {
     const url = 'https://aparsi0.github.io/athan_app/';
     const times = Scheduler.prayerData?.prayer_times;
     const place = this.location?.city || '';
-    let text = 'Athan Web: prayer times for your own location, with the athan played automatically. Free, no account, no ads.';
+    let text = tr('Athan Web: prayer times for your own location, with the athan played automatically. Free, no account, no ads.');
     if (times) {
-      const line = PRAYER_NAMES.filter((p) => times[p]).map((p) => `${PRAYER_LABELS[p].en} ${this.fmt12(times[p])}`).join(' · ');
-      text += `\nToday${place ? ' in ' + place : ''}: ${line}`;
+      const line = PRAYER_NAMES.filter((p) => times[p]).map((p) => `${I18n.prayer(p)} ${this.fmt12(times[p])}`).join(' · ');
+      text += '\n' + (place ? tr('Today in {c}: ', { c: place }) : tr('Today: ')) + line;
     }
     const btn = document.getElementById('shareBtn');
     try {
@@ -606,8 +735,8 @@ const App = {
       if (e?.name === 'AbortError') return;   // the visitor closed the share sheet
     }
     const ok = await copyText(`${text}\n${url}`);
-    btn.textContent = ok ? 'Link copied' : 'Could not copy';
-    setTimeout(() => { btn.textContent = '↗ Share'; }, 2000);
+    btn.textContent = ok ? tr('Link copied') : tr('Could not copy');
+    setTimeout(() => { btn.textContent = tr('↗ Share'); }, 2000);
   },
 
   /**
@@ -656,7 +785,7 @@ const App = {
 
   updateTestButton() {
     const i = this._testIndexGet();
-    document.getElementById('testBtn').textContent = `▶ Test Athan (${PRAYER_LABELS[PRAYER_NAMES[i]].en})`;
+    document.getElementById('testBtn').textContent = tr('▶ Test Athan ({p})', { p: I18n.prayer(PRAYER_NAMES[i]) });
   },
 
   openSettings() {
@@ -667,16 +796,17 @@ const App = {
     // Method
     const methodSel = document.getElementById('calcMethod');
     if (!methodSel.options.length) {
-      methodSel.add(new Option('Automatic — the authority for your location', 'auto'));
+      methodSel.add(new Option('', 'auto'));
       for (const [id, label] of Object.entries(CALCULATION_METHODS)) {
         methodSel.add(new Option(label, id));
       }
     }
+    methodSel.options[0].textContent = tr('Automatic — the authority for your location');
     const methodNow = Config.get('prayer_settings.calculation_method', 'auto');
     methodSel.value = String(methodNow);
     const usingName = Scheduler.prayerData?.method_name;
     document.getElementById('calcMethodNote').textContent =
-      methodNow === 'auto' && usingName ? `Automatic is currently using: ${usingName}.` : '';
+      methodNow === 'auto' && usingName ? tr('Automatic is currently using: {n}.', { n: usingName }) : '';
     document.getElementById('asrSchool').value =
       Number(Config.get('prayer_settings.asr_school', 0)) === 1 ? '1' : '0';
 

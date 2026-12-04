@@ -28,8 +28,10 @@
   <meta property="og:title" content="Athan Web — the athan, on time, wherever you are" />
   <meta property="og:description" content="Prayer times for your own location with the athan played automatically. Free, no account, no ads." />
   <meta property="og:url" content="https://aparsi0.github.io/athan_app/" />
-  <meta property="og:image" content="https://aparsi0.github.io/athan_app/assets/icons/icon-512.png" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="https://aparsi0.github.io/athan_app/assets/share-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/icons/icon-180.png" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -41,56 +43,72 @@
   <canvas id="scene"></canvas>
   <div id="sceneReadout" title="Local time · scene phase"></div>
 
-  <!-- One-time sound & location gate (browser autoplay policy) -->
-  <div id="soundGate" class="sound-gate">
-    <div class="sound-gate-card">
-      <div class="gate-icon">🕌</div>
-      <h2>Athan Web</h2>
-      <p>This app gives you prayer times calculated for <strong>your own location</strong> —
-         your latitude &amp; longitude and timezone, wherever you are in the world.<br />
-         Tap below to enable athan audio and detect your location. Then keep this tab open.</p>
-      <button id="enableSoundBtn" class="btn primary big">🔊 Enable Athan &amp; Location</button>
-    </div>
-  </div>
-
   <header>
     <div class="header-actions">
+      <button id="langBtn" class="btn icon" title="العربية / English" aria-label="Switch language">ع</button>
       <button id="helpBtn" class="btn icon" title="Help and report a problem" aria-label="Help and report a problem">?</button>
       <button id="locateBtn" class="btn icon" title="Use my location">📍</button>
     </div>
-    <div class="brand-mark">☪</div>
+    <!-- Drawn, not typed: phones turn the ☪ character into an emoji. -->
+    <div class="brand-mark"><svg class="brand-svg" viewBox="60 80 370 352" aria-hidden="true" focusable="false"><defs><mask id="bm"><rect width="512" height="512" fill="#fff"/><circle cx="296" cy="256" r="128" fill="#000"/></mask></defs><circle cx="236" cy="256" r="160" fill="currentColor" mask="url(#bm)"/><polygon points="346.0,198.0 359.5,237.4 401.2,238.1 367.9,263.1 380.1,302.9 346.0,279.0 311.9,302.9 324.1,263.1 290.8,238.1 332.5,237.4" fill="currentColor"/></svg></div>
     <div class="brand-stem"></div>
     <div class="brand-rule"></div>
     <h1 class="site-title">ATHAN WEB</h1>
     <div class="site-sub">Prayer times from your own sky</div>
+    <p class="site-promise">The athan, on time, wherever you are. Free, no account, no ads.</p>
     <div class="brand-rule"></div>
     <div class="brand-stem"></div>
     <nav class="tabs" id="tabs">
       <button data-tab="athan" class="active">Athan</button>
       <button data-tab="sky">Sky</button>
-      <button data-tab="schedule">Schedule</button>
       <button data-tab="quran">Quran</button>
-      <button data-tab="moalem" lang="ar">المصحف المعلم</button>
-      <button data-tab="radio" lang="ar">إذاعة القرآن</button>
-      <button data-tab="install">Install</button>
-      <button data-tab="activity">Activity</button>
-      <button data-tab="settings">Settings</button>
-      <button data-tab="help">Help</button>
+      <button data-tab="schedule">Schedule</button>
+      <button data-tab="more">More</button>
+    </nav>
+    <!-- Second row, shown only for the Quran and More groups. These buttons sit
+         outside #tabs on purpose: the sky listens on #tabs for the Sky tab. -->
+    <nav class="subtabs" data-group="quran" hidden>
+      <button data-sub="quran">Reciters</button>
+      <button data-sub="moalem" lang="ar">المصحف المعلم</button>
+      <button data-sub="radio" lang="ar">إذاعة القرآن</button>
+    </nav>
+    <nav class="subtabs" data-group="more" hidden>
+      <button data-sub="settings">Settings</button>
+      <button data-sub="help">Help</button>
+      <button data-sub="activity">Activity</button>
+      <button data-sub="install">Install app</button>
     </nav>
   </header>
 
   <main>
     <section class="panel active" id="panel-athan">
+      <div class="card install-nudge" id="installNudge" hidden>
+        <div class="nudge-text">
+          <strong id="nudgeTitle">Keep Athan Web one tap away</strong>
+          <span id="nudgeBody">Add it to your home screen. It opens like an app, with its own icon.</span>
+        </div>
+        <div class="nudge-actions">
+          <button type="button" id="installNow" class="btn primary">Install</button>
+          <button type="button" id="installLater" class="btn">Not now</button>
+        </div>
+      </div>
       <div class="card hero">
         <div class="dates">
           <span id="gregorianDate"></span>
           <span id="hijriDate" class="hijri"></span>
         </div>
-        <div class="loc" id="locationText">Detecting location…</div>
+        <div class="loc"><span id="locationText">Detecting location…</span>
+          <button type="button" id="locApprox" class="loc-approx" hidden>approximate · use my precise location</button></div>
         <div class="phase-name" id="phaseText"></div>
         <div class="next-label">Next prayer</div>
         <div id="nextPrayerName" class="next-name">—</div>
         <div id="countdown" class="countdown">--:--:--</div>
+        <!-- Browsers keep a page silent until one tap. This used to be a
+             full-screen gate hiding the times; now the times show first. -->
+        <div id="soundGate" class="sound-cta">
+          <button id="enableSoundBtn" class="btn primary big">🔊 Enable athan sound</button>
+          <p class="hint" id="soundHint">Browsers keep every page silent until you tap once. After that, keep this page open and the athan plays on time.</p>
+        </div>
         <div class="actions">
           <button id="testBtn" class="btn">▶ Test Athan</button>
           <button id="stopBtn" class="btn">■ Stop Audio</button>
@@ -391,6 +409,7 @@ cd ~/Desktop/athan_app &amp;&amp; ./setup.sh</code>
   </footer>
 
   <script src="js/config.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/location.js"></script>
   <script src="js/prayer-times.js"></script>
   <script src="js/audio.js"></script>
