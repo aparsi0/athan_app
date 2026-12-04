@@ -43,6 +43,9 @@ const DEFAULT_CONFIG = {
       offset_minutes: 120,
       weekday: 4, // Python convention: Monday=0 … Friday=4
       audio_file: 'assets/audio/Surat_AlKahf.m4a',
+      // 'builtin' plays the file above; a reciter id streams that reciter's
+      // own سورة الكهف (surah 018) from his mushaf in the Quran tab.
+      reciter_id: 'builtin',
       volume: 0.8
     },
     after_prayer_duaa: {

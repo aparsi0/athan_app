@@ -92,6 +92,7 @@ const AR_DOM = [
   ['.inline:has(> #vol_night_audio)', 'الصوت', 'T'],
   ['label:has(> #sp_morning_quran)', 'تشغيل القرآن في الصباح', 'T'],
   ['label[for="mq_reciter"]', 'القارئ'],
+  ['label[for="kahf_reciter"]', 'القارئ'],
   ['.inline:has(> #mq_end)', ['يتوقف بعد', 'دقيقة من أذكار الصباح'], 'T'],
   ['#panel-settings .settings-body > p.hint:not(#calcMethodNote)', [
     'يبدأ بعد انتهاء أذان الفجر ودعائه، ويستمر حتى الوقت المحدد أعلاه. أذكار الصباح تقع داخل هذه المدة ولها الأولوية: يتوقف القرآن لها ثم يعود. فتح الصفحة أثناء المدة يكمل من حيث توقف على هذا الجهاز. ومثل الأذان والأذكار يأخذ دوره في وقته ثم يعيد ما كان يعمل قبله عند انتهاء المدة، ما لم تختر شيئًا آخر أثناءها.',
@@ -144,6 +145,7 @@ const AR_STR = {
   // Settings
   'Automatic — the authority for your location': 'تلقائي — الجهة المعتمدة في موقعك',
   'Automatic is currently using: {n}.': 'التلقائي يستخدم الآن: {n}.',
+  'Built-in recording (works offline)': 'التسجيل المرفق (يعمل دون اتصال)',
   // Install nudge
   'Keep Athan Web one tap away': 'اجعل Athan Web على بُعد ضغطة',
   'Add it to your home screen. It opens like an app, with its own icon.': 'أضفه إلى الشاشة الرئيسية. يفتح كتطبيق له أيقونته.',

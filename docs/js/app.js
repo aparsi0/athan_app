@@ -284,7 +284,18 @@ const App = {
 
     const cfgKey = event.kind === 'woduaa' ? 'pre_prayer_woduaa' : event.kind;
     const cfg = Config.get(`special_audio_settings.${cfgKey}`, {});
-    if (cfg.audio_file) {
+    if (event.kind === 'friday_before_dhuhr') {
+      // The visitor's chosen reciter, streamed; the bundled file if he has
+      // none, or if the stream cannot be reached.
+      const chosen = this.kahfReciters().find((r) => r.id === cfg.reciter_id);
+      let outcome = 'error';
+      if (chosen) {
+        this.logStatus(`سورة الكهف — ${chosen.sheikh}`);
+        outcome = await AudioManager.play(chosen.server + '018.mp3', cfg.volume, `${event.label} — ${chosen.sheikh}`);
+        if (outcome === 'error') this.logStatus('⚠️ Could not reach that recitation — playing the built-in recording.');
+      }
+      if (outcome === 'error' && cfg.audio_file) await AudioManager.play(cfg.audio_file, cfg.volume, event.label);
+    } else if (cfg.audio_file) {
       await AudioManager.play(cfg.audio_file, cfg.volume, event.label);
     }
     QuranPlayers.resumeAll(); // Quran continues where it was interrupted
@@ -456,6 +467,13 @@ const App = {
       li.innerHTML = `<span>${this.eventLabel(event)}</span><span class="p-time">${this.fmtTime(event.time)}</span>`;
       specials.appendChild(li);
     }
+  },
+
+  /** Reciters whose mushaf has the whole of سورة الكهف. A reciter with a
+   *  `surahs` list has a partial mushaf (محمد رفعت: his Al-Kahf recording is
+   *  not the complete surah), so he is left out. */
+  kahfReciters() {
+    return RECITERS.filter((r) => !r.surahs && r.server);
   },
 
   /** Schedule-list wording in the interface language. event.label itself
@@ -829,6 +847,16 @@ const App = {
     mqSel.value = RECITERS.some((r) => r.id === mq.reciter_id) ? mq.reciter_id : (RECITERS[0]?.id ?? '');
     document.getElementById('woduaaLead').value = Config.get('special_audio_settings.pre_prayer_woduaa.lead_minutes', 15);
 
+    // Surat Al-Kahf reciter
+    const kahfSel = document.getElementById('kahf_reciter');
+    const kahfSaved = Config.get('special_audio_settings.friday_before_dhuhr.reciter_id', 'builtin');
+    kahfSel.textContent = '';
+    kahfSel.add(new Option(tr('Built-in recording (works offline)'), 'builtin'));
+    for (const r of this.kahfReciters()) kahfSel.add(new Option(`${r.sheikh} — ${r.mushaf}`, r.id));
+    // Keep a saved choice selectable even while the reciter list is still loading.
+    if (![...kahfSel.options].some((o) => o.value === kahfSaved)) kahfSel.add(new Option(kahfSaved, kahfSaved));
+    kahfSel.value = kahfSaved;
+
     // Location
     document.getElementById('autoDetect').checked = Config.get('location.auto_detect', true);
     document.getElementById('manualLat').value = Config.get('location.latitude', '');
@@ -852,6 +880,8 @@ const App = {
 
     Config.set('special_audio_settings.morning_quran.enabled',
       document.getElementById('sp_morning_quran').checked);
+    Config.set('special_audio_settings.friday_before_dhuhr.reciter_id',
+      document.getElementById('kahf_reciter').value || 'builtin');
     // An empty list (reciters not loaded yet) must not erase the saved choice.
     const mqReciter = document.getElementById('mq_reciter').value;
     if (mqReciter) Config.set('special_audio_settings.morning_quran.reciter_id', mqReciter);
