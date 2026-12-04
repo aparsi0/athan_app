@@ -70,7 +70,8 @@ const LocationService = {
       // ISO 3166-2 tails make good abbreviations only when they are letters:
       // US-NC -> "NC", but FI-18 -> "18", which is meaningless to a reader.
       const isoTail = data.principalSubdivisionCode?.split('-').pop() || '';
-      const state = /^[A-Za-z]+$/.test(isoTail) ? isoTail : (data.principalSubdivision || '');
+      // Two or three letters only: EG-C gave "Cairo, C".
+      const state = /^[A-Za-z]{2,3}$/.test(isoTail) ? isoTail : (data.principalSubdivision || '');
 
       return {
         city: data.city || data.locality || '',
@@ -84,8 +85,9 @@ const LocationService = {
 
   async _fromIpProviders() {
     const providers = [
-      { name: 'ipapi', url: 'https://ipapi.co/json/', parse: this._parseIpapi },
-      { name: 'ipwhois', url: 'https://ipwho.is/', parse: this._parseIpwhois }
+      // ipwho.is first: ipapi.co rate-limits (HTTP 429) quickly.
+      { name: 'ipwhois', url: 'https://ipwho.is/', parse: this._parseIpwhois },
+      { name: 'ipapi', url: 'https://ipapi.co/json/', parse: this._parseIpapi }
     ];
     for (const provider of providers) {
       try {

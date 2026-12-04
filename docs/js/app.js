@@ -36,8 +36,24 @@ const App = {
       else this.stopMorningQuran();
     };
 
-    await this.resolveLocation();
-    await this.loadPrayerTimes();
+    const saved = Config.get('location');
+    if (saved.auto_detect && saved.location_source === 'default') {
+      // First visit: nothing real is saved yet, so wait for detection.
+      await this.resolveLocation();
+      await this.loadPrayerTimes();
+    } else {
+      // Returning visitor: show the saved place and its times at once (from
+      // the day's cache when there is one) and detect in the background,
+      // instead of waiting up to 14 s on geolocation and the place name.
+      this.location = saved;
+      document.getElementById('locationText').textContent = this.describeLocation();
+      if (saved.auto_detect) {
+        this.resolveLocation().then((moved) => { if (moved) this.loadPrayerTimes(); });
+      } else {
+        this.logStatus(`Using manual location: ${this.describeLocation()}`);
+      }
+      await this.loadPrayerTimes();
+    }
 
     Scheduler.start();
     setInterval(() => this.renderCountdown(), 1000);
@@ -46,12 +62,20 @@ const App = {
 
   // ---------- location ----------
 
+  /** Resolves true when the coordinates in use changed. */
   async resolveLocation() {
     const cfg = Config.get('location');
+    const before = this.location || cfg;
     if (cfg.auto_detect) {
       this.logStatus('Detecting your location…');
       const detected = await LocationService.detect();
-      if (detected) {
+      // An IP guess must not replace a position the browser measured: behind
+      // a VPN or iCloud Private Relay it can be another city or country.
+      if (detected && detected.location_source === 'ip_geolocation'
+          && cfg.location_source === 'browser_geolocation') {
+        this.location = cfg;
+        this.logStatus(`Precise location unavailable just now — keeping ${this.describeLocation()}. Tap 📍 if you have moved.`);
+      } else if (detected) {
         this.location = { ...cfg, ...detected };
         Config.set('location', this.location);
         this.logStatus(`Location: ${this.describeLocation()} (${this.location.location_source})`);
@@ -64,6 +88,7 @@ const App = {
       this.logStatus(`Using manual location: ${this.describeLocation()}`);
     }
     document.getElementById('locationText').textContent = this.describeLocation();
+    return this.location.latitude !== before.latitude || this.location.longitude !== before.longitude;
   },
 
   /** Explicitly request the browser's precise location and rebuild the schedule. */
@@ -96,8 +121,9 @@ const App = {
     // the scheduler was stuck in its rollover branch this ran ~2x/second, each
     // call clearing the 60s retry a moment after it was set, so the backoff
     // never actually elapsed and the API was hammered continuously.
-    const method = Config.get('prayer_settings.calculation_method', 2);
-    const key = `${this.location?.latitude},${this.location?.longitude},${method},${new Date().toDateString()}`;
+    const method = Config.get('prayer_settings.calculation_method', 'auto');
+    const school = Number(Config.get('prayer_settings.asr_school', 0)) === 1 ? 1 : 0;
+    const key = `${this.location?.latitude},${this.location?.longitude},${method},${school},${new Date().toDateString()}`;
     if (this._loadingTimes) {
       // Only coalesce a request for the SAME coordinates, method and day.
       // Blindly returning the in-flight promise dropped the refetch that the
@@ -117,8 +143,9 @@ const App = {
       // the sky needs only the place, so it is right even if the fetch below fails
       if (Scene.setPlace && this.location) Scene.setPlace(this.location.latitude, this.location.longitude);
       this.logStatus('Fetching today\'s prayer times…');
-      const data = await PrayerTimesAPI.fetch(this.location.latitude, this.location.longitude, method);
+      const data = await PrayerTimesAPI.fetch(this.location.latitude, this.location.longitude, method, new Date(), school);
       Scheduler.build(data);
+      this.loadTomorrow(method, school);   // not awaited: only feeds the countdown after Isha
       this.renderHijriDate(data);
       // feed the living scene the real sun times (minutes since midnight)
       const mins = {};
@@ -147,6 +174,30 @@ const App = {
     }
   },
 
+  /** Tomorrow's first enabled prayer, so the countdown keeps running after
+   *  Isha instead of stopping at "tomorrow". Best-effort. */
+  async loadTomorrow(method, school) {
+    const token = (this._tomorrowToken = (this._tomorrowToken || 0) + 1);
+    this._tomorrowNext = null;
+    try {
+      const day = new Date(); day.setDate(day.getDate() + 1);
+      const data = await PrayerTimesAPI.fetch(this.location.latitude, this.location.longitude, method, day, school);
+      if (token !== this._tomorrowToken) return;   // a newer load replaced this one
+      const enabled = Config.get('prayer_settings.enabled_prayers', {});
+      for (const prayer of PRAYER_NAMES) {
+        if (enabled[prayer] === false) continue;
+        const [h, m] = String(data.prayer_times[prayer] ?? '').split(':').map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) continue;
+        const at = new Date(day); at.setHours(h, m, 0, 0);
+        this._tomorrowNext = { prayer, time: at };
+        break;
+      }
+      this.renderCountdown();
+    } catch (e) {
+      console.warn('[app] tomorrow\'s times unavailable', e);
+    }
+  },
+
   // ---------- scheduled events ----------
 
   async handleEvent(event) {
@@ -162,6 +213,7 @@ const App = {
     }
 
     if (event.missed) {
+      this._lastMissed = event;   // the Help tab's self-check reads this
       this.logStatus(`⏰ Missed ${event.label} at ${this.fmtTime(event.time)} — the tab was suspended by the browser. Keep the tab open (not just minimized), or see the tips in the panel below.`);
       // A suspended tab is the most likely way to reach mid-morning, so a
       // Fajr we slept through must still open the morning Quran window.
@@ -379,13 +431,19 @@ const App = {
   renderCountdown() {
     const el = document.getElementById('countdown');
     const nameEl = document.getElementById('nextPrayerName');
-    const next = Scheduler.nextPrayer();
+    let next = Scheduler.nextPrayer();
+    let tomorrow = false;
+    if (!next && this._tomorrowNext && this._tomorrowNext.time > new Date()) {
+      next = this._tomorrowNext;
+      tomorrow = true;
+    }
     if (!next) {
       nameEl.textContent = 'Fajr';
       el.textContent = 'tomorrow, إن شاء الله';
       return;
     }
-    nameEl.textContent = `${PRAYER_LABELS[next.prayer].ar} · ${PRAYER_LABELS[next.prayer].en}`;
+    nameEl.textContent = `${PRAYER_LABELS[next.prayer].ar} · ${PRAYER_LABELS[next.prayer].en}`
+      + (tomorrow ? ` · ${this.fmtTime(next.time)}` : '');
     const diff = Math.max(0, next.time - new Date());
     const h = Math.floor(diff / 3600000);
     const m = Math.floor((diff % 3600000) / 60000);
@@ -446,6 +504,15 @@ const App = {
     });
 
     document.getElementById('locateBtn').addEventListener('click', () => this.useMyLocation(false));
+    // The ? button is a shortcut to the Help tab; clicking the tab itself
+    // keeps every tab listener (this one and the sky's) in step.
+    document.getElementById('helpBtn').addEventListener('click', () => {
+      const tab = document.querySelector('nav.tabs button[data-tab="help"]');
+      tab.click();
+      tab.scrollIntoView({ block: 'nearest', inline: 'center' });
+    });
+    document.getElementById('shareBtn').addEventListener('click', () => this.share());
+    Help.init();
 
     // The reciter table and surah names come from assets/reciters.json, which
     // المصحف المعلم also needs for its track list — so load once, then build
@@ -476,6 +543,7 @@ const App = {
       document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab));
       if (btn.dataset.tab === 'settings') this.openSettings();
+      if (btn.dataset.tab === 'help') Help.refreshPreview();
     });
 
     // Copy the install command. navigator.clipboard needs a secure context and
@@ -518,6 +586,28 @@ const App = {
       this.openSettings();
       this.logStatus('Settings reset to defaults.');
     });
+  },
+
+  /** Share the link with today's times. Uses the phone's share sheet where
+   *  there is one, otherwise copies the text. */
+  async share() {
+    const url = 'https://aparsi0.github.io/athan_app/';
+    const times = Scheduler.prayerData?.prayer_times;
+    const place = this.location?.city || '';
+    let text = 'Athan Web: prayer times for your own location, with the athan played automatically. Free, no account, no ads.';
+    if (times) {
+      const line = PRAYER_NAMES.filter((p) => times[p]).map((p) => `${PRAYER_LABELS[p].en} ${this.fmt12(times[p])}`).join(' · ');
+      text += `\nToday${place ? ' in ' + place : ''}: ${line}`;
+    }
+    const btn = document.getElementById('shareBtn');
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Athan Web', text, url }); return; }
+    } catch (e) {
+      if (e?.name === 'AbortError') return;   // the visitor closed the share sheet
+    }
+    const ok = await copyText(`${text}\n${url}`);
+    btn.textContent = ok ? 'Link copied' : 'Could not copy';
+    setTimeout(() => { btn.textContent = '↗ Share'; }, 2000);
   },
 
   /**
@@ -577,11 +667,18 @@ const App = {
     // Method
     const methodSel = document.getElementById('calcMethod');
     if (!methodSel.options.length) {
+      methodSel.add(new Option('Automatic — the authority for your location', 'auto'));
       for (const [id, label] of Object.entries(CALCULATION_METHODS)) {
         methodSel.add(new Option(label, id));
       }
     }
-    methodSel.value = String(Config.get('prayer_settings.calculation_method', 2));
+    const methodNow = Config.get('prayer_settings.calculation_method', 'auto');
+    methodSel.value = String(methodNow);
+    const usingName = Scheduler.prayerData?.method_name;
+    document.getElementById('calcMethodNote').textContent =
+      methodNow === 'auto' && usingName ? `Automatic is currently using: ${usingName}.` : '';
+    document.getElementById('asrSchool').value =
+      Number(Config.get('prayer_settings.asr_school', 0)) === 1 ? '1' : '0';
 
     // Volumes & special events
     document.getElementById('athanVolume').value = Config.get('audio_settings.athan_volume', 0.8);
@@ -597,7 +694,9 @@ const App = {
     const mqSel = document.getElementById('mq_reciter');
     mqSel.innerHTML = RECITERS.map((r) =>
       `<option value="${r.id}">${r.sheikh} — ${r.mushaf}</option>`).join('');
-    mqSel.value = RECITERS.some((r) => r.id === mq.reciter_id) ? mq.reciter_id : RECITERS[0].id;
+    // RECITERS is empty until assets/reciters.json has loaded; Settings can be
+    // opened before that, and RECITERS[0].id then threw and left the panel half filled.
+    mqSel.value = RECITERS.some((r) => r.id === mq.reciter_id) ? mq.reciter_id : (RECITERS[0]?.id ?? '');
     document.getElementById('woduaaLead').value = Config.get('special_audio_settings.pre_prayer_woduaa.lead_minutes', 15);
 
     // Location
@@ -611,7 +710,9 @@ const App = {
     for (const p of PRAYER_NAMES) {
       Config.set(`prayer_settings.enabled_prayers.${p}`, document.getElementById(`en_${p}`).checked);
     }
-    Config.set('prayer_settings.calculation_method', Number(document.getElementById('calcMethod').value));
+    const methodRaw = document.getElementById('calcMethod').value;
+    Config.set('prayer_settings.calculation_method', methodRaw === 'auto' ? 'auto' : Number(methodRaw));
+    Config.set('prayer_settings.asr_school', document.getElementById('asrSchool').value === '1' ? 1 : 0);
     Config.set('audio_settings.athan_volume', Number(document.getElementById('athanVolume').value));
 
     for (const key of ['friday_before_dhuhr', 'after_prayer_duaa', 'pre_prayer_woduaa', 'morning_audio', 'night_audio']) {
@@ -621,8 +722,9 @@ const App = {
 
     Config.set('special_audio_settings.morning_quran.enabled',
       document.getElementById('sp_morning_quran').checked);
-    Config.set('special_audio_settings.morning_quran.reciter_id',
-      document.getElementById('mq_reciter').value);
+    // An empty list (reciters not loaded yet) must not erase the saved choice.
+    const mqReciter = document.getElementById('mq_reciter').value;
+    if (mqReciter) Config.set('special_audio_settings.morning_quran.reciter_id', mqReciter);
     const mqEndRaw = Number(document.getElementById('mq_end').value);
     Config.set('special_audio_settings.morning_quran.end_after_azkar_minutes',
       Number.isFinite(mqEndRaw) && mqEndRaw >= 0 ? Math.min(mqEndRaw, 240) : 60);

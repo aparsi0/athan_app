@@ -16,7 +16,11 @@ const DEFAULT_CONFIG = {
     location_source: 'default'
   },
   prayer_settings: {
-    calculation_method: 2, // ISNA
+    // 'auto' sends no method to Aladhan, which then picks the authority for
+    // the visitor's own coordinates (Egyptian in Cairo, ISNA in Raleigh…).
+    calculation_method: 'auto',
+    method_version: 2,   // 2 = saved configs already moved from ISNA to auto
+    asr_school: 0,       // 0 = standard (Shafi'i, Maliki, Hanbali), 1 = Hanafi
     enabled_prayers: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true }
   },
   audio_settings: {
@@ -116,7 +120,18 @@ const Config = {
   load() {
     try {
       const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
-      this.data = raw ? deepMerge(DEFAULT_CONFIG, JSON.parse(raw)) : deepClone(DEFAULT_CONFIG);
+      const stored = raw ? JSON.parse(raw) : null;
+      this.data = stored ? deepMerge(DEFAULT_CONFIG, stored) : deepClone(DEFAULT_CONFIG);
+      // ISNA used to be the default for every visitor, wherever they were,
+      // and was saved into every config. Move those to 'auto' once. A method
+      // other than ISNA was chosen by hand and is kept.
+      if (stored && stored.prayer_settings?.method_version !== 2) {
+        if (Number(stored.prayer_settings?.calculation_method) === 2) {
+          this.data.prayer_settings.calculation_method = 'auto';
+        }
+        this.data.prayer_settings.method_version = 2;
+        this.save();
+      }
     } catch (e) {
       console.warn('Config load failed, using defaults', e);
       this.data = deepClone(DEFAULT_CONFIG);

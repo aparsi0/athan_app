@@ -3,7 +3,7 @@
  * and caches audio files the first time they play.
  * Bump CACHE_VERSION when deploying changes to force clients to update.
  */
-const CACHE_VERSION = 'athan-web-v40';
+const CACHE_VERSION = 'athan-web-v41';
 // Entries the app cannot run without. If any of these fail to precache the
 // install must FAIL, so the previous worker stays in control with its intact
 // cache and the install is retried on the next load. Swallowing every error
@@ -12,7 +12,7 @@ const CACHE_VERSION = 'athan-web-v40';
 const CRITICAL = new Set([
   '.', 'index.html', 'css/style.css',
   'js/config.js', 'js/location.js', 'js/prayer-times.js', 'js/audio.js',
-  'js/sky.js', 'js/reciters.js', 'js/audio-players.js', 'js/scheduler.js', 'js/app.js', 'assets/reciters.json'
+  'js/sky.js', 'js/reciters.js', 'js/audio-players.js', 'js/scheduler.js', 'js/help.js', 'js/app.js', 'assets/reciters.json'
 ]);
 const APP_SHELL = [
   '.',
@@ -26,6 +26,7 @@ const APP_SHELL = [
   'js/reciters.js',
   'js/audio-players.js',
   'js/scheduler.js',
+  'js/help.js',
   'js/app.js',
   'assets/reciters.json',
   'manifest.webmanifest',

@@ -17,15 +17,19 @@ const PrayerTimesAPI = {
   cachePrefix: 'athan_web_times_',
 
   /** date: JS Date. Returns {prayer_times: {fajr..isha, sunrise}, date: {...}} or null. */
-  async fetch(latitude, longitude, method, date = new Date()) {
+  async fetch(latitude, longitude, method, date = new Date(), school = 0) {
     const dateStr = this._formatDate(date); // DD-MM-YYYY
-    const cacheKey = `${this.cachePrefix}${latitude.toFixed(3)}_${longitude.toFixed(3)}_${dateStr}_${method}`;
+    // Two decimals (about 1 km, a few seconds of prayer time): three made
+    // ordinary GPS jitter miss the cache and refetch on every load.
+    const cacheKey = `${this.cachePrefix}${latitude.toFixed(2)}_${longitude.toFixed(2)}_${dateStr}_${method}_${school}`;
 
     const cached = this._readCache(cacheKey);
     if (cached) return cached;
 
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const params = new URLSearchParams({ latitude, longitude, method, timezone });
+    const params = new URLSearchParams({ latitude, longitude, timezone, school: school === 1 ? 1 : 0 });
+    // No method parameter = Aladhan picks the authority for these coordinates.
+    if (method !== 'auto' && method != null) params.set('method', method);
     const url = `${this.baseUrl}/timings/${dateStr}?${params}`;
 
     const res = await fetchWithTimeout(url, 10000);
@@ -54,6 +58,7 @@ const PrayerTimesAPI = {
         readable: data.date?.readable || '',
         hijri: data.date?.hijri || {}
       },
+      method_name: data.meta?.method?.name || '',
       fetched_at: new Date().toISOString()
     };
   },
@@ -75,10 +80,15 @@ const PrayerTimesAPI = {
 
   _writeCache(key, value) {
     try {
-      // Keep only today's entries: drop older cache keys.
+      // Keep today's and tomorrow's entries (tomorrow feeds the countdown
+      // after Isha); drop every other day.
+      const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+      const keep = [this._formatDate(new Date()), this._formatDate(tomorrow)];
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k && k.startsWith(this.cachePrefix) && k !== key) localStorage.removeItem(k);
+        if (!k || !k.startsWith(this.cachePrefix) || k === key) continue;
+        const day = k.slice(this.cachePrefix.length).split('_')[2];
+        if (!keep.includes(day)) localStorage.removeItem(k);
       }
       localStorage.setItem(key, JSON.stringify(value));
     } catch {

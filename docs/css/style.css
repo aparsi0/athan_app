@@ -477,3 +477,35 @@ body.sky-mode #sceneReadout { bottom: calc(var(--skybar, 64px) + 12px); }
 .sky-range { flex: 1 1 200px; accent-color: var(--gold); min-height: 40px; }
 @media (max-width: 600px) { .sky-main .sky-lbl { display: none; } .sky-btn { padding: 0 10px; font-size: 13px; } }
 body.sky-open #sceneReadout { display: none; }
+
+/* ============ HELP TAB ============ */
+.help-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.help-topic { font-size: 13.5px; }
+.help-result { margin-top: 16px; }
+.help-verdict { font-weight: 600; font-size: 14.5px; margin-bottom: 10px; }
+.help-verdict.you { color: var(--gold-soft); }
+.help-verdict.bug { color: #ff9c8a; }
+.help-verdict.ok { color: #8fd6a4; }
+.help-finding {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 11px 12px; margin-bottom: 8px; font-size: 13.5px; line-height: 1.5;
+  border: 1px solid var(--line); border-left: 3px solid rgba(255,255,255,0.3);
+  border-radius: 10px; background: rgba(255,255,255,0.05);
+}
+.help-finding.you { border-left-color: var(--gold); }
+.help-finding.bug { border-left-color: #ff9c8a; }
+.help-finding span { flex: 1 1 240px; }
+.help-action { font-size: 13px; padding: 7px 12px; }
+.report-text {
+  width: 100%; font: inherit; font-size: 14px; color: var(--text);
+  background: rgba(255,255,255,0.07); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; resize: vertical;
+}
+.report-preview {
+  margin-top: 8px; padding: 10px; max-height: 260px; overflow: auto;
+  white-space: pre-wrap; word-break: break-word; font-size: 11.5px;
+  background: rgba(0,0,0,0.3); border-radius: 8px;
+}
+.help-actions { justify-content: flex-start; margin-top: 14px; }
+/* On the Sky tab the tab row sits at the very top; the ? shortcut would cover it. */
+body.sky-mode #helpBtn { display: none; }

@@ -9,7 +9,9 @@ Prayer times are calculated from each visitor's own location (latitude & longitu
 ## Features (parity with the desktop app)
 
 - Automatic location detection (browser geolocation → IP fallback → manual coordinates)
-- Daily prayer times from the Aladhan API (ISNA by default, 13 methods selectable)
+- Daily prayer times from the Aladhan API. The calculation method is chosen automatically for the visitor's location (13 methods selectable by hand), with a Standard or Hanafi Asr
+- Help tab: a self-check that says whether a problem can be fixed on the visitor's side, and a problem report (GitHub issue or copy) that the visitor reads before sending
+- Share button with the link and today's times
 - Per-prayer athan audio with fallback to the default soundtrack
 - Woduaa reminder 15 minutes before each prayer
 - Duaa right after each athan finishes
