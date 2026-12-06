@@ -147,7 +147,8 @@ function skyline(c,gx,gy,u,glow){
   let s=9;const r=()=>(s=s*16807%2147483647)/2147483647;
   for(const x of b)for(let k=0;k<5;k++){const a=r(),q=r();if(r()<.45)continue;c.fillRect(gx+(x[0]+1+a*(x[1]-2.6))*u,gy-(1.6+q*(x[2]-3.4))*u,1*u,1.3*u)}
   for(const s2 of[-1,1])c.fillRect(gx+s2*21*u-.5*u,gy-39*u,u,1.6*u);c.restore()}}
-const Z0=()=>ov.width<ov.height?.62:1.12;let yaw=0,pitch=0,zoom=1.12,zoomSet=false;
+/* the view opens zoomed out (0.7 of the old framing); the floor stays where it was */
+const Z0=()=>ov.width<ov.height?.434:.784;let yaw=0,pitch=0,zoom=.784,zoomSet=false;
 function proj(o){const w=vec(o),f2=-w[2],cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),x=w[0]*cy-f2*sy,fw=w[0]*sy+f2*cy,y=w[1]*cp-fw*sp,f=w[1]*sp+fw*cp;if(f<-.82)return null;const H=ov.height,W=ov.width,g=2/(1+f);return[((x*g*zoom/.8)*H+W)/2,H-(((y*g*zoom-.2)/.8)*H+H)/2]}
 function path(c,pts){c.beginPath();let pen=false;for(const o of pts){const q=o?proj(o):null;if(!q){pen=false;continue}pen?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);pen=true}c.stroke()}
 const AR=n=>n.toLocaleString('ar-EG'),ZOD=['الحمل','الثور','الجوزاء','السرطان','الأسد','السنبلة','الميزان','العقرب','القوس','الجدي','الدلو','الحوت'],EPS=23.439*D2R;
@@ -2255,10 +2256,13 @@ function kaaba(c,x,y,w,S){const L=siteLight(S),d=lod(w);if(d<=0){kaabaCore(c,x,y
  const g=c.createRadialGradient(x,y+.03*w,0,x,y+.03*w,.58*w);g.addColorStop(0,L.sh([250,248,242],1.05));g.addColorStop(.8,L.sh([232,230,224],.95));g.addColorStop(1,'rgba(232,230,224,0)');c.fillStyle=g;c.beginPath();c.ellipse(x,y+.035*w,.58*w,.06*w,0,0,7);c.fill();
  c.restore();kaabaCore(c,x,y+.02*w*d,w*(1-.5*d),S)}
 function sites(S){const c=octx,W=ov.width,H=ov.height,u=H/100;c.save();
- {const sep=d=>Math.abs(((d+540)%360)-180),minS=Math.min(sep(place.bm-place.q),sep(place.ba-place.q),sep(place.ba-place.bm)),tight=minS<8,ppd=1.1*zoom,tw=Math.max(1.6,Math.min(5.2,minS*.88))*ppd/1.1*1.0;
-  const sites=[{az:place.ba,ar:'المسجد الأقصى المبارك',mid:'المسجد الأقصى',fn:aqsa,w:tight?tw:5.6*zoom,row:2},{az:place.bm,ar:'المسجد النبوي الشريف',mid:'المسجد النبوي',fn:nabawi,w:tight?tw:5.6*zoom,row:1},{az:place.q,ar:'الكعبة المشرفة · المسجد الحرام',ar2:'القبلة',mid:'القبلة · الكعبة',fn:kaaba,w:tight?tw:6.4*zoom,row:0}];
+ {const sep=d=>Math.abs(((d+540)%360)-180),minS=Math.min(sep(place.bm-place.q),sep(place.ba-place.q),sep(place.ba-place.bm)),bk=Math.max(1,2.2/Math.max(1,zoom/Z0())),tight=minS<8,spread=F[7]&&minS<6.2*bk;
+  const sites=[{az:place.ba,ar:'المسجد الأقصى المبارك',mid:'المسجد الأقصى',fn:aqsa,w:5.6*zoom*bk,row:2},{az:place.bm,ar:'المسجد النبوي الشريف',mid:'المسجد النبوي',fn:nabawi,w:5.6*zoom*bk,row:1},{az:place.q,ar:'الكعبة المشرفة · المسجد الحرام',ar2:'القبلة',mid:'القبلة · الكعبة',fn:kaaba,w:6.4*zoom*bk,row:0}];
+  /* seen from far away the three can be only a few degrees apart: then draw them full size side by side, centred on their true directions; names and degrees stay at the true bearings */
+  const at=new Map();for(const st of sites){if(st.row&&!F[7])continue;const q=proj({alt:0,az:st.az});if(q)at.set(st,q[0])}
+  if(spread&&at.size>1){const v=[...at.keys()].sort((a,b)=>at.get(a)-at.get(b)),mid=v.reduce((t,s)=>t+at.get(s),0)/v.length;let x=0;const xs=[0];for(let i=1;i<v.length;i++){x+=(v[i-1].w+v[i].w)/2*u*1.06;xs.push(x)}const sh=mid-x/2;v.forEach((s,i)=>at.set(s,xs[i]+sh))}
   siteHits=[];for(const st of sites){if(st.row&&!F[7])continue;const q=proj({alt:0,az:st.az});if(!q)continue;const q2=[q[0],q[1]+(9.5+(tight&&st.row?2.6+st.row*5.6:0))*u];
-   siteHits.push({x:q[0],y:q[1],w:st.w*u,row:st.row});st.fn(c,q[0],q[1],st.w*u,S);
+   const dx=at.has(st)?at.get(st):q[0];siteHits.push({x:dx,y:q[1],w:st.w*u,row:st.row});st.fn(c,dx,q[1],st.w*u,S);
    /* names in three steps: far = the Qibla alone; nearer = short names; near = full names */
    const sm=t=>{t=clamp(t);return t*t*(3-2*t)},zr=zoom/Z0(),wpx=st.w*u/(ov.width/(ov.clientWidth||ov.width)),near=sm((zr-1.3)/.4),aC=sm((zr-3.4)/.8)*sm((wpx-90)/40),aB=near*(1-aC),aA=st.row?0:1-near,any=st.row?near:1;
    if(any>.02){c.globalAlpha=any;c.strokeStyle='rgba(241,207,122,.6)';c.lineWidth=.1*u;c.beginPath();c.moveTo(q[0],q[1]+.8*u);c.lineTo(q2[0],q2[1]-2*u);c.stroke()}
@@ -2548,7 +2552,7 @@ ov.addEventListener('pointermove',e=>{if(!dragP||big||pts.size>1)return;const r=
 ov.addEventListener('pointerup',e=>{ov.style.cursor='grab';const wasDrag=moved>6;dragP=null;if(wasDrag)return;const r=ov.getBoundingClientRect(),x=(e.clientX-r.left)*ov.width/r.width,y=(e.clientY-r.top)*ov.height/r.height;if(!big&&!(aHit&&Math.hypot(x-aHit.cx,y-aHit.cy)<aHit.R*1.1)){const k=siteAt(x,y);if(k){openPano(k);return}}if(!aHit)return;if(big||Math.hypot(x-aHit.cx,y-aHit.cy)<aHit.R*1.1)big=!big});
 ov.addEventListener('keydown',e=>{const d={ArrowLeft:[-.08,0],ArrowRight:[.08,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[e.key];if(!d)return;e.preventDefault();yaw+=d[0];pitch+=d[1];clampLook()});
 $id('qib').addEventListener('click',()=>{yaw=0;pitch=0;zoom=Z0();zoomSet=false});
-const zMin=()=>Z0()*.3;
+const zMin=()=>Z0()/.7*.3;
 const setZoom=z=>{zoom=Math.max(zMin(),Math.min(40,z));zoomSet=true};
 $id('zin').addEventListener('click',()=>setZoom(zoom*1.6));$id('zout').addEventListener('click',()=>setZoom(zoom/1.6));
 ov.addEventListener('wheel',e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.0016))},{passive:false});
