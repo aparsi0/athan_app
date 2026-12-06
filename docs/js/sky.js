@@ -2256,16 +2256,21 @@ function kaaba(c,x,y,w,S){const L=siteLight(S),d=lod(w);if(d<=0){kaabaCore(c,x,y
  const g=c.createRadialGradient(x,y+.03*w,0,x,y+.03*w,.58*w);g.addColorStop(0,L.sh([250,248,242],1.05));g.addColorStop(.8,L.sh([232,230,224],.95));g.addColorStop(1,'rgba(232,230,224,0)');c.fillStyle=g;c.beginPath();c.ellipse(x,y+.035*w,.58*w,.06*w,0,0,7);c.fill();
  c.restore();kaabaCore(c,x,y+.02*w*d,w*(1-.5*d),S)}
 function sites(S){const c=octx,W=ov.width,H=ov.height,u=H/100;c.save();
- {const sep=d=>Math.abs(((d+540)%360)-180),minS=Math.min(sep(place.bm-place.q),sep(place.ba-place.q),sep(place.ba-place.bm)),bk=Math.max(1,2.2/Math.max(1,zoom/Z0())),tight=minS<8,spread=F[7]&&minS<6.2*bk;
-  const sites=[{az:place.ba,ar:'المسجد الأقصى المبارك',mid:'المسجد الأقصى',fn:aqsa,w:5.6*zoom*bk,row:2},{az:place.bm,ar:'المسجد النبوي الشريف',mid:'المسجد النبوي',fn:nabawi,w:5.6*zoom*bk,row:1},{az:place.q,ar:'الكعبة المشرفة · المسجد الحرام',ar2:'القبلة',mid:'القبلة · الكعبة',fn:kaaba,w:6.4*zoom*bk,row:0}];
-  /* seen from far away the three can be only a few degrees apart: then draw them full size side by side, centred on their true directions; names and degrees stay at the true bearings */
-  const at=new Map();for(const st of sites){if(st.row&&!F[7])continue;const q=proj({alt:0,az:st.az});if(q)at.set(st,q[0])}
-  if(spread&&at.size>1){const v=[...at.keys()].sort((a,b)=>at.get(a)-at.get(b)),mid=v.reduce((t,s)=>t+at.get(s),0)/v.length;let x=0;const xs=[0];for(let i=1;i<v.length;i++){x+=(v[i-1].w+v[i].w)/2*u*1.06;xs.push(x)}const sh=mid-x/2;v.forEach((s,i)=>at.set(s,xs[i]+sh))}
-  siteHits=[];for(const st of sites){if(st.row&&!F[7])continue;const q=proj({alt:0,az:st.az});if(!q)continue;const q2=[q[0],q[1]+(9.5+(tight&&st.row?2.6+st.row*5.6:0))*u];
-   const dx=at.has(st)?at.get(st):q[0];siteHits.push({x:dx,y:q[1],w:st.w*u,row:st.row});st.fn(c,dx,q[1],st.w*u,S);
+ {const sep=d=>Math.abs(((d+540)%360)-180),minS=Math.min(sep(place.bm-place.q),sep(place.ba-place.q),sep(place.ba-place.bm)),tight=minS<8;
+  const sm=t=>{t=clamp(t);return t*t*(3-2*t)},zr=zoom/Z0(),near=sm((zr-1.3)/.4);
+  const sites=[{az:place.ba,ar:'المسجد الأقصى المبارك',mid:'المسجد الأقصى',fn:aqsa,w:5.6*zoom,row:2},{az:place.bm,ar:'المسجد النبوي الشريف',mid:'المسجد النبوي',fn:nabawi,w:5.6*zoom,row:1},{az:place.q,ar:'الكعبة المشرفة · المسجد الحرام',ar2:'القبلة',mid:'القبلة · الكعبة',fn:kaaba,w:6.4*zoom,row:0}];
+  /* zoomed out only the Kaaba shows, at its true bearing under the Qibla mark. Zooming in brings the other two in, with their names, at the same time.
+     The Kaaba never moves; if the other two are too close to it they are pushed outward on their own side, leaving a gap between each. */
+  const at=new Map(),kq=proj({alt:0,az:place.q});
+  if(kq){const kb=sites[2];at.set(kb,kq[0]);
+   if(F[7]&&near>.02){const others=[];for(const st of sites){if(!st.row)continue;const q=proj({alt:0,az:st.az});if(q)others.push([st,q[0]])}
+    for(const dir of[-1,1]){const side=others.filter(o=>(o[1]-kq[0])*dir>0||(o[1]===kq[0]&&dir>0)).sort((a,b)=>(a[1]-b[1])*dir);let edge=kq[0]+dir*kb.w*u/2,prevW=kb.w;
+     for(const[st,x]of side){const gap=.35*(prevW+st.w)/2*u,want=edge+dir*(gap+st.w*u/2),nx=dir>0?Math.max(x,want):Math.min(x,want);at.set(st,nx);edge=nx+dir*st.w*u/2;prevW=st.w}}}}
+  siteHits=[];for(const st of sites){if(!at.has(st))continue;const q=proj({alt:0,az:st.az});if(!q)continue;const dx=at.get(st),q2=[dx,q[1]+(9.5+(tight&&st.row?2.6+st.row*5.6:0))*u];
+   const any=st.row?near:1;c.globalAlpha=any;if(any>.5)siteHits.push({x:dx,y:q[1],w:st.w*u,row:st.row});st.fn(c,dx,q[1],st.w*u,S);c.globalAlpha=1;
    /* names in three steps: far = the Qibla alone; nearer = short names; near = full names */
-   const sm=t=>{t=clamp(t);return t*t*(3-2*t)},zr=zoom/Z0(),wpx=st.w*u/(ov.width/(ov.clientWidth||ov.width)),near=sm((zr-1.3)/.4),aC=sm((zr-3.4)/.8)*sm((wpx-90)/40),aB=near*(1-aC),aA=st.row?0:1-near,any=st.row?near:1;
-   if(any>.02){c.globalAlpha=any;c.strokeStyle='rgba(241,207,122,.6)';c.lineWidth=.1*u;c.beginPath();c.moveTo(q[0],q[1]+.8*u);c.lineTo(q2[0],q2[1]-2*u);c.stroke()}
+   const wpx=st.w*u/(ov.width/(ov.clientWidth||ov.width)),aC=sm((zr-3.4)/.8)*sm((wpx-90)/40),aB=near*(1-aC),aA=st.row?0:1-near;
+   if(any>.02){c.globalAlpha=any;c.strokeStyle='rgba(241,207,122,.6)';c.lineWidth=.1*u;c.beginPath();c.moveTo(dx,q[1]+.8*u);c.lineTo(q2[0],q2[1]-2*u);c.stroke()}
    if(aA>.02){c.globalAlpha=aA;label(c,'القبلة',q2[0],q2[1]+1.5*u,3.4*u,'#fff1cf',true)}
    if(aB>.02){c.globalAlpha=aB;label(c,st.mid,q2[0],q2[1]+1.5*u,(st.row?2.6:3.2)*u,'#fff1cf',true)}
    if(aC>.02){c.globalAlpha=aC;label(c,st.ar,q2[0],q2[1]+1.5*u,(st.row?2.6:3.2)*u,'#fff1cf',true);if(st.ar2)label(c,st.ar2,q2[0],q2[1]+4.3*u,3*u,'#f1cf7a',true)}
