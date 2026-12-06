@@ -715,6 +715,8 @@ const App = {
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();          // keep it for our own button
       this._installEvent = e;
+      this._nudgeHow = null;
+      document.getElementById('installNow').hidden = false;
       if (visits >= 2) { this.renderNudgeText(); card.hidden = false; }
     });
     window.addEventListener('appinstalled', dismiss);
@@ -725,14 +727,42 @@ const App = {
       document.getElementById('installNow').hidden = true;
       this.renderNudgeText();
       card.hidden = false;
+      return;
     }
+    // Only Chrome and Edge announce that a site can be installed. Elsewhere
+    // (Safari on a Mac, Brave, Opera, Firefox on Android) show the steps instead.
+    if (visits < 2) return;
+    const ua = navigator.userAgent;
+    const safariVer = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox/.test(ua)
+      ? Number((ua.match(/Version\/(\d+)/) || [])[1] || 0) : 0;
+    const desktopFirefox = /Firefox/.test(ua) && !/Android|Mobile/.test(ua);
+    let how = null;
+    // Chrome and Edge do announce it; when they stay silent the site is
+    // already installed there, so say nothing. Brave looks like Chrome but
+    // has navigator.brave.
+    const announces = /Chrome|Edg/.test(ua) && !/OPR|SamsungBrowser/.test(ua) && !navigator.brave;
+    if (announces) return;
+    if (safariVer >= 17) how = 'safari-mac';             // File › Add to Dock arrived in Safari 17
+    else if (!safariVer && !desktopFirefox) how = 'menu';  // Firefox on a computer cannot install sites
+    if (!how) return;
+    setTimeout(() => {
+      if (this._installEvent || !card.hidden) return;      // the browser's own prompt arrived after all
+      this._nudgeHow = how;
+      document.getElementById('installNow').hidden = true;
+      this.renderNudgeText();
+      card.hidden = false;
+    }, 2500);
   },
 
   renderNudgeText() {
     document.getElementById('nudgeTitle').textContent = tr('Keep Athan Web one tap away');
     document.getElementById('nudgeBody').textContent = this._nudgeIos
       ? tr('Tap the Share button in Safari, then “Add to Home Screen”.')
-      : tr('Add it to your home screen. It opens like an app, with its own icon.');
+      : this._nudgeHow === 'safari-mac'
+        ? tr('In Safari, choose File › Add to Dock. It opens like an app, with its own icon.')
+        : this._nudgeHow === 'menu'
+          ? tr('Open the browser menu and choose “Install” or “Add to Home screen”.')
+          : tr('Add it to your home screen. It opens like an app, with its own icon.');
   },
 
   /** Share the link with today's times. Uses the phone's share sheet where

@@ -150,6 +150,8 @@ const AR_STR = {
   'Keep Athan Web one tap away': 'اجعل Athan Web على بُعد ضغطة',
   'Add it to your home screen. It opens like an app, with its own icon.': 'أضفه إلى الشاشة الرئيسية. يفتح كتطبيق له أيقونته.',
   'Tap the Share button in Safari, then “Add to Home Screen”.': 'اضغط زر المشاركة في Safari ثم «إضافة إلى الشاشة الرئيسية».',
+  'In Safari, choose File › Add to Dock. It opens like an app, with its own icon.': 'في Safari اختر ملف › إضافة إلى Dock. يفتح كتطبيق له أيقونته.',
+  'Open the browser menu and choose “Install” or “Add to Home screen”.': 'افتح قائمة المتصفح واختر «تثبيت» أو «إضافة إلى الشاشة الرئيسية».',
   // Help topics
   'The athan did not play': 'لم يُرفع الأذان',
   'The times look wrong': 'المواقيت تبدو خاطئة',
